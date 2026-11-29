@@ -10,6 +10,7 @@ import { writeLog } from '@/lib/action-log'
 import { serializeApi } from '@/lib/api-serializer'
 import { toNum, round2 } from '@/lib/decimal-helpers'
 import { nextSequenceName } from '@/lib/sequence-number'
+import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
 
 /**
  * P0-3: CreditNote — 跨单合并退款单
@@ -147,27 +148,11 @@ export async function POST(req: Request) {
       }
       const safeLines = Array.isArray(lines) ? lines : []
 
-      // A credit note based on an invoiced order must retain its original invoice.
-      // Blank drafts remain allowed; they are linked when created from an invoice.
-      const sourceOrderIds = [...new Set(safeLines.map(line => String(line.sourceOrderId ?? '').trim()).filter(Boolean))]
+      // Order/return sourced credits must map to one posted invoice. Empty generic
+      // drafts remain possible; an unbilled delivery cannot create a credit note.
       let sourceInvoiceId: string | null = null
-      if (sourceOrderIds.length) {
-        const invoices = await prisma.invoice.findMany({
-          where: { saleOrderIds: { hasSome: sourceOrderIds }, customerId, status: { in: ['POSTED', 'PAID'] } },
-          select: { id: true, saleOrderIds: true, lines: true },
-        })
-        if (invoices.length) {
-          const matches = invoices.filter(invoice => sourceOrderIds.every(orderId => invoice.saleOrderIds.includes(orderId)) && safeLines.every(line => {
-            if (!line.sourceOrderId) return true
-            const rows = Array.isArray(invoice.lines) ? invoice.lines as Array<Record<string, unknown>> : []
-            return rows.some(row => line.sourceOrderLineId
-              ? row.orderLineId === line.sourceOrderLineId
-              : row.productId === line.productId)
-          }))
-          if (matches.length !== 1) return NextResponse.json({ error: '原订单已有发票，但无法唯一匹配来源发票；请从原发票页面创建贷记单或拆分后重试' }, { status: 409 })
-          sourceInvoiceId = matches[0].id
-        }
-      }
+      const sourceInvoice = await resolveCreditNoteSourceInvoice(prisma, customerId, safeLines)
+      sourceInvoiceId = sourceInvoice?.id ?? null
 
       // P0-3: 服务端权威计算金额
       let subtotalExTax = 0

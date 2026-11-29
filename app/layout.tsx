@@ -37,7 +37,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#875A7B',  // Odoo 紫，与主色一致
+  themeColor: '#356b2f',  // 餐馆购物门户绿色
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

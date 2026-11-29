@@ -429,6 +429,18 @@ export default function ClassicPlaceOrderPage() {
     return rankByRelevance(active, plSearch, p => p.name)
   }, [pricelists, plSearch])
 
+  // pricelistId 只表示本单手动覆盖的单张价格表；空值表示沿用客户档案里的优先级链。
+  // 显示时把客户配置的价格表名称映射出来，避免把“沿用客户价格表”误读成客户没有配置。
+  const customerPricelistNames = useMemo(() => {
+    const links = [...(customer?.pricelists ?? [])].sort((a, b) => a.sequence - b.sequence)
+    return links.map(link => pricelists.find(p => p.id === link.pricelistId)?.name ?? link.pricelistId)
+  }, [customer, pricelists])
+  const pricelistDisplayName = pricelistId
+    ? (pricelists.find(p => p.id === pricelistId)?.name ?? pricelistId)
+    : customerPricelistNames.length > 0
+      ? customerPricelistNames.join(' → ')
+      : (isEn ? 'Customer pricelists (priority order)' : '沿用客户价格表（按优先级）')
+
   // ── Click-outside handler (all dropdowns) ─────────────────────────────────
   useEffect(() => {
     function onMouse(e: MouseEvent) {
@@ -1618,10 +1630,11 @@ export default function ClassicPlaceOrderPage() {
                     onClick={() => setPlOpen(o => !o)}
                     className="border border-gray-300 rounded px-3 py-1.5 text-sm flex items-center justify-between cursor-pointer bg-white hover:border-[#875A7B] min-h-[34px]"
                   >
-                    <span className={pricelistId ? 'text-gray-900' : 'text-gray-400'}>
-                      {pricelistId
-                        ? (pricelists.find(p => p.id === pricelistId)?.name ?? pricelistId)
-                        : (isEn ? 'Customer pricelists (priority order)' : '沿用客户价格表（按优先级）')}
+                    <span
+                      title={pricelistDisplayName}
+                      className={`min-w-0 truncate ${pricelistId || customerPricelistNames.length > 0 ? 'text-gray-900' : 'text-gray-400'}`}
+                    >
+                      {pricelistDisplayName}
                     </span>
                     <span className="text-gray-400 text-xs ml-2">▾</span>
                   </div>

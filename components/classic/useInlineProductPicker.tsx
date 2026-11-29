@@ -28,6 +28,7 @@ import { createPortal } from 'react-dom'
 import { useLocale } from 'next-intl'
 import { routing } from '@/i18n/routing'
 import { rankByRelevance } from '@/lib/search-rank'
+import { PRODUCT_SEARCH_ACTIVE_ITEM_CLASS, PRODUCT_SEARCH_ITEM_CLASS, PRODUCT_SEARCH_MIN_WIDTH } from './product-search-ui'
 
 /** 下拉最多展示多少条 —— 与改造前 place-order 的行为保持一致 */
 const MAX_ITEMS = 30
@@ -49,7 +50,7 @@ export interface UseInlineProductPickerOptions<P extends InlineProductPickerProd
    */
   onSelect: (lineId: string, product: P) => void
   /**
-   * Enter 选中后的动作：新建页在这里再开一个空行，实现「连续录入」。
+   * 已选商品格上第二次 Enter 后的动作：新建页在这里再开一个空行，实现「连续录入」。
    * 不传则选完就停在当前行。
    */
   onSelectByEnter?: (lineId: string) => void
@@ -147,6 +148,7 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
    * "用户自己按方向键挑过"这一种显式选择。
    */
   const [arrowUsed, setArrowUsed] = useState(false)
+  const [pendingEnterLine, setPendingEnterLine] = useState<string | null>(null)
   const [dropRect, setDropRect] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null)
 
   const dropRef = useRef<HTMLDivElement>(null)
@@ -162,7 +164,7 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
     const placeAbove = below < Math.min(desired, 120) && above > below
     const maxHeight = Math.max(72, Math.min(desired, placeAbove ? above : below || desired))
     const viewportWidth = Math.max(0, window.innerWidth - 16)
-    const width = Math.min(viewportWidth, Math.max(640, dropdownMinWidth ?? 0, r.width))
+    const width = Math.min(viewportWidth, Math.max(PRODUCT_SEARCH_MIN_WIDTH, dropdownMinWidth ?? 0, r.width))
     const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - width))
     setDropRect({ top: placeAbove ? Math.max(8, r.top - gap - maxHeight) : r.bottom + gap, left, width, maxHeight })
   }, [dropdownMinWidth])
@@ -215,6 +217,7 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
       onCancelRef.current?.(activeLineId)
     }
     pickedLineRef.current = null
+    setPendingEnterLine(null)
     setActiveLineId(lineId)
     updateSearch('')
     onActivate?.(lineId)
@@ -306,8 +309,9 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
       if (!pickable) return
       const lineId = activeLineId
       pick(lineId, hit)
-      // 连续录入：选完立刻开下一个商品行，再按回车就能接着录
-      onSelectByEnter?.(lineId)
+      // 第一次 Enter 只选中商品并停在当前商品格；第二次 Enter 才开始下一行。
+      setPendingEnterLine(lineId)
+      setTimeout(() => document.querySelector<HTMLElement>(`[data-product-cell-line="${lineId}"]`)?.focus(), 0)
       return
     }
     if (e.key === 'Escape') {
@@ -327,7 +331,7 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
         close()
       }
     }
-  }, [activeLineId, items, highlight, arrowUsed, pick, onSelectByEnter, onSelectByTab, focusDescription, search, close])
+  }, [activeLineId, items, highlight, arrowUsed, pick, onSelectByTab, focusDescription, search, close])
 
   const productCell = useCallback(({ lineId, productName, readOnly }: ProductCellOptions): ReactNode => {
     if (readOnly) {
@@ -355,6 +359,14 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
     }
     return (
       <div
+        data-product-cell-line={lineId}
+        tabIndex={0}
+        onKeyDown={e => {
+          if (e.key !== 'Enter' || pendingEnterLine !== lineId) return
+          e.preventDefault()
+          setPendingEnterLine(null)
+          onSelectByEnter?.(lineId)
+        }}
         onClick={() => activate(lineId)}
         className={`px-2 py-0.5 rounded cursor-pointer hover:bg-[#875A7B]/20 min-h-[22px] truncate ${
           productName ? 'text-[#875A7B] underline-offset-2' : 'text-gray-400 italic'
@@ -364,7 +376,7 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
         {productName || resolvedPlaceholderText}
       </div>
     )
-  }, [activeLineId, search, updateSearch, handleKey, resolvedSearchPlaceholder, resolvedPlaceholderText, activate, measureDrop])
+  }, [activeLineId, search, updateSearch, handleKey, resolvedSearchPlaceholder, resolvedPlaceholderText, activate, measureDrop, pendingEnterLine, onSelectByEnter])
 
   const dropdown: ReactNode =
     activeLineId && dropRect && typeof document !== 'undefined'
@@ -392,8 +404,8 @@ export function useInlineProductPicker<P extends InlineProductPickerProduct>({
                     aria-selected={idx === highlight}
                     onMouseEnter={() => setHighlight(idx)}
                     onMouseDown={e => { e.preventDefault(); pick(activeLineId, p) }}
-                    className={`px-3 py-1.5 text-xs cursor-pointer hover:bg-[#875A7B]/20 flex min-w-max items-center gap-2 whitespace-nowrap ${
-                      idx === highlight ? 'bg-[#875A7B]/15 ring-1 ring-inset ring-[#875A7B]/50' : ''
+                    className={`${PRODUCT_SEARCH_ITEM_CLASS} !py-1.5 !text-xs cursor-pointer flex min-w-max items-center gap-2 whitespace-nowrap ${
+                      idx === highlight ? PRODUCT_SEARCH_ACTIVE_ITEM_CLASS : ''
                     }`}
                   >
                     <span className={`w-3 shrink-0 font-bold ${idx === highlight ? 'text-[#875A7B]' : 'text-transparent'}`} aria-hidden="true">✓</span>

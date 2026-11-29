@@ -8,6 +8,7 @@ import { createDraftCreditNotesForReturns } from '@/lib/finance/return-credit-no
 import { postCreditNoteToJournal } from '@/lib/accounting'
 import { disposeQuarantinedReturn, receivedReturnQuantity, reverseDuplicateReturnIntake } from '@/lib/return-quarantine'
 import { SCRAP_REASONS } from '@/lib/scrap-reasons'
+import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
 
 type Tx = Prisma.TransactionClient
 type Actor = { userId: string; name?: string | null; email: string }
@@ -143,7 +144,15 @@ async function reduceDraftInvoiceLineQuantity(tx: Tx, orderId: string, orderLine
 }
 
 export async function confirmReturnCredit(tx: Tx, id: string, userId: string) {
-  const note = await tx.creditNote.update({ where: { id }, data: { status: 'CONFIRMED' } })
+  const existing = await tx.creditNote.findUnique({ where: { id }, include: { lines: true } })
+  if (!existing) returnError('贷记单不存在', 404)
+  const sourceInvoice = await resolveCreditNoteSourceInvoice(tx, existing.customerId, existing.lines)
+  if (existing.sourceInvoiceId && existing.sourceInvoiceId !== sourceInvoice?.id) {
+    returnError('贷记单来源发票与订单商品不一致，不能确认')
+  }
+  const note = await tx.creditNote.update({ where: { id }, data: {
+    status: 'CONFIRMED', ...(sourceInvoice && !existing.sourceInvoiceId ? { sourceInvoiceId: sourceInvoice.id } : {}),
+  } })
   const codes = ['1100', '4000', ...(toNum(note.totalTax) > 0 ? ['2200'] : [])]
   const accountCount = await tx.account.count({ where: { code: { in: codes } } })
   if (accountCount !== codes.length) returnError('会计科目未配置完整，未开具贷记单')

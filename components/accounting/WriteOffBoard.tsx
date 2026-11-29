@@ -228,6 +228,29 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
     if (local) {
       // 扫中的单如果被下拉筛选挡住了，清掉筛选让它露出来
       setFilterDriver(''); setFilterTime(''); setFilterPayment(''); setFilterStatus('all'); setActiveCard(null)
+      if (local.returnStatus !== 'RETURNED') {
+        setScanSearching(true)
+        try {
+          const result = await apiPost<{ scanned: boolean; manifestFound: boolean }>('/api/accounting/receipt-manifests', { action: 'scan_order', orderId: local.id })
+          if (!result.manifestFound) {
+            markScanned([local.id])
+            selectFound({ ...local, receiptExpected: false, receiptScanned: false })
+            flash('warn', `${local.code} 未列入应回清单；系统没有可登记的签收扫码记录`, 6000)
+          } else if (!result.scanned) {
+            flashRow(local.id)
+            flash('err', `${local.code} 扫码记录失败，请刷新后重试`, 6000)
+          } else {
+            selectFound({ ...local, receiptExpected: true, receiptScanned: true })
+            await load()
+          }
+        } catch (err) {
+          flash('err', err instanceof Error ? err.message : '扫码记录失败', 5000)
+        } finally {
+          setScanSearching(false)
+          setScanInput('')
+        }
+        return
+      }
       selectFound(local)
       setScanInput('')
       return
@@ -257,7 +280,7 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
     setSelected(prev => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
-      else { next.add(id); markScanned([id]) }
+      else next.add(id)
       return next
     })
   }
@@ -352,6 +375,11 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
   const selectableIds = sorted.filter(o => o.returnStatus === 'PENDING' && !awaitsReturnReview(o)).map(o => o.id)
   const visibleSelectedCount = visible.filter(o => selected.has(o.id)).length
   const allVisibleSelected = selectableIds.length > 0 && selectableIds.every(id => selected.has(id))
+  const selectedUnscannedCount = [...selected].filter(id => {
+    const row = rows.find(candidate => candidate.id === id)
+    return !row || (row.receiptExpected && !row.receiptScanned)
+  }).length
+  const selectedHasUnscanned = selectedUnscannedCount > 0
 
   function openPrint() {
     const p = new URLSearchParams({ groupBy: printGroup })
@@ -403,7 +431,7 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
 
       <div className="bg-white rounded border border-gray-200 shadow-sm px-5 py-4">
         <div className="text-sm font-semibold text-gray-700 mb-1">📷 扫码枪 / 输入单号</div>
-        <div className="text-xs text-gray-400 mb-3">扫完整单号会把这一行标记「待确认」，还要再点「确认核销」才真正核销；只输入一部分会实时筛选下方列表（单号或客户）。下方列表是所有已出发、还没核销的单，不限日期</div>
+        <div className="text-xs text-gray-400 mb-3">扫描完整单号会先记录应回清单扫码，再标记「待确认」；还要点「确认核销」才完成核销。只输入一部分会实时筛选下方列表（单号或客户）。下方列表是所有已出发、还没核销的单，不限日期</div>
         <form onSubmit={handleScan} className="flex gap-2">
           <input
             value={scanInput} onChange={e => setScanInput(e.target.value)}
@@ -457,13 +485,14 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
         </div>
 
         {selected.size > 0 ? (
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="text-sm text-gray-600 font-medium">已选 {visibleSelectedCount} / {visible.length} 张</span>
-            <button onClick={() => applyStatus([...selected], 'RETURNED')} disabled={bulkLoading} className="px-3 py-1.5 text-white rounded text-sm font-medium disabled:opacity-50" style={{ background: ACCENT }} data-testid="writeoff-confirm" title="批量确认核销按默认送达数量（全送）">
+        {selectedHasUnscanned && <span role="status" className="text-xs font-medium text-amber-700">还有 {selectedUnscannedCount} 张应回签收单未扫码；请扫描完整单号后再核销</span>}
+            <button onClick={() => applyStatus([...selected], 'RETURNED')} disabled={bulkLoading || selectedHasUnscanned} className="px-3 py-1.5 text-white rounded text-sm font-medium disabled:opacity-50" style={{ background: ACCENT }} data-testid="writeoff-confirm" title={selectedHasUnscanned ? '所选订单中有未在应回清单记录扫码的订单，请先扫描单号' : '批量确认核销按默认送达数量（全送）'}>
               {bulkLoading ? '处理中…' : '✅ 确认核销'}
             </button>
             <button onClick={() => setIssueMode('batch')} disabled={bulkLoading} className="px-3 py-1.5 rounded text-sm font-medium bg-amber-50 text-amber-700 disabled:opacity-50">❗ 退回核实</button>
-            <button onClick={() => generateInvoices([...selected])} disabled={invoiceLoading} className="px-3 py-1.5 border rounded text-sm font-medium bg-white disabled:opacity-50" style={{ borderColor: ACCENT, color: ACCENT }} data-testid="writeoff-bulk-invoice" title="核销确认时已自动开票，这里只用于补开当时失败/遗漏的发票">
+            <button onClick={() => generateInvoices([...selected])} disabled={invoiceLoading || selectedHasUnscanned} className="px-3 py-1.5 border rounded text-sm font-medium bg-white disabled:opacity-50" style={{ borderColor: ACCENT, color: ACCENT }} data-testid="writeoff-bulk-invoice" title={selectedHasUnscanned ? '所选订单中有未在应回清单记录扫码的订单，请先扫描单号' : '核销确认时已自动开票，这里只用于补开当时失败/遗漏的发票'}>
               {invoiceLoading ? '生成中…' : '🧾 补开漏开的发票'}
             </button>
             <button onClick={() => setSelected(new Set())} className="px-3 py-1.5 border border-gray-300 rounded text-sm text-gray-500 bg-white">取消选择</button>
@@ -502,7 +531,7 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
                       const allSel = selectableIds.every(id => prev.has(id))
                       const next = new Set(prev)
                       if (allSel) selectableIds.forEach(id => next.delete(id))
-                      else { markScanned(selectableIds); selectableIds.forEach(id => next.add(id)) }
+                      else selectableIds.forEach(id => next.add(id))
                       return next
                     })}
                     style={{ accentColor: ACCENT }} />
@@ -621,14 +650,14 @@ function WriteOffRow({ row: o, isSelected, isFlashing, scanOrder, rowRef, onTogg
             {o.returnIssueNote && <div className="text-[11px] text-amber-600 mt-0.5">{o.returnIssueNote}</div>}
           </div>
         )}
-        {status === 'PENDING' && <span className={reviewPending ? 'text-amber-700 text-xs' : 'text-gray-500 text-xs'}>{reviewPending ? '待人工确认' : scanOrder != null ? '已扫码' : '未扫码'}</span>}
+        {status === 'PENDING' && <span className={reviewPending ? 'text-amber-700 text-xs' : 'text-gray-500 text-xs'}>{reviewPending ? '待人工确认' : !o.receiptExpected ? '无需扫码' : o.receiptScanned ? '已扫码' : isSelected ? '已选待确认' : '未扫码'}</span>}
       </td>
       <td className="px-4 py-2.5 text-center">
         {status === 'RETURNED' && <button onClick={onReset} className="text-xs text-gray-400 hover:text-red-500 underline">撤销</button>}
         {status === 'ISSUE' && <span className="text-xs text-amber-700">请联系销售核对</span>}
         {status === 'PENDING' && isSelected && !reviewPending && (
           <div className="flex gap-1 justify-center">
-            <button onClick={onConfirm} className="px-2 py-1 text-white text-xs rounded font-medium" style={{ background: ACCENT }}>确认核销</button>
+            <button onClick={onConfirm} disabled={o.receiptExpected && !o.receiptScanned} title={o.receiptExpected && !o.receiptScanned ? '请先扫描订单上的签收单条码' : undefined} className="px-2 py-1 text-white text-xs rounded font-medium disabled:opacity-50 disabled:cursor-not-allowed" style={{ background: ACCENT }}>确认核销</button>
             <button onClick={onReturn} className="px-2 py-1 text-xs rounded font-medium bg-amber-50 text-amber-700">退回</button>
           </div>
         )}

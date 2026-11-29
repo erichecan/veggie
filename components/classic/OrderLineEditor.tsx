@@ -46,7 +46,7 @@ interface Props<
    * 回调里做业务（定价、税率、单位），交互不归调用方管。
    */
   onPickProduct?: (lineId: string, product: P) => void
-  /** Enter 选中商品后的动作，新建页在这里再开一个空行实现连续录入 */
+  /** 商品被第二次 Enter 触发后的动作：新建页在这里再开一个空行 */
   onPickByEnter?: (lineId: string) => void
   /** Tab 选中商品后的动作，默认聚焦该行的 `[data-desc-line]` 描述框 */
   onPickByTab?: (lineId: string) => void

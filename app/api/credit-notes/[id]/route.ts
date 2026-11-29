@@ -8,6 +8,8 @@ import { serializeApi } from '@/lib/api-serializer'
 import { postCreditNoteToJournal, postJournalEntry } from '@/lib/accounting'
 import { toNum, round2 } from '@/lib/decimal-helpers'
 import { suggestInvoicesForCreditNote } from '@/lib/finance/credit-note-allocation'
+import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
+import { returnError } from '@/lib/return-invoice-guard'
 
 /**
  * P0-3: CreditNote CRUD — single record
@@ -32,12 +34,28 @@ export async function GET(
       },
     })
     if (!cn) return NextResponse.json({ error: '退款单不存在' }, { status: 404 })
+    const sourceOrderIds = [...new Set(cn.lines.map(line => line.sourceOrderId).filter((orderId): orderId is string => Boolean(orderId)))]
+    const [orders, candidateInvoices] = await Promise.all([
+      sourceOrderIds.length ? prisma.order.findMany({ where: { id: { in: sourceOrderIds } }, select: { id: true, code: true } }) : [],
+      !cn.sourceInvoiceId && sourceOrderIds.length && cn.lines.every(line => line.sourceOrderId)
+        ? prisma.invoice.findMany({ where: { customerId: cn.customerId, saleOrderIds: { hasSome: sourceOrderIds }, status: { in: ['POSTED', 'PAID'] } }, select: { id: true, name: true, saleOrderIds: true, lines: true } })
+        : [],
+    ])
+    const recovered = candidateInvoices.filter(invoice => sourceOrderIds.every(orderId => invoice.saleOrderIds.includes(orderId)) && cn.lines.every(line => {
+      const invoiceLines = Array.isArray(invoice.lines) ? invoice.lines as Array<Record<string, unknown>> : []
+      return invoiceLines.some(invoiceLine => line.sourceOrderLineId
+        ? invoiceLine.orderLineId === line.sourceOrderLineId
+        : invoiceLine.productId === line.productId)
+    }))
+    const sourceOrderCodeById = new Map(orders.map(order => [order.id, order.code]))
     const used = round2(cn.allocations.reduce((s, a) => s + toNum(a.amount), 0))
     const reversed = new Set(cn.allocations.map(a => a.reversalOfId).filter(Boolean))
     const usable = ['CONFIRMED', 'SETTLED'].includes(String(cn.status))
     const remaining = round2(toNum(cn.totalIncTax) - used)
     return NextResponse.json(serializeApi({
       ...cn,
+      lines: cn.lines.map(line => ({ ...line, sourceOrderCode: line.sourceOrderId ? sourceOrderCodeById.get(line.sourceOrderId) ?? null : null })),
+      sourceInvoice: cn.sourceInvoice ?? (recovered.length === 1 ? { id: recovered[0].id, name: recovered[0].name } : null),
       allocations: cn.allocations.map(a => ({ ...a, reversed: reversed.has(a.id) })),
       refundAllowed: !cn.lines.some(line => line.sourceReturnId != null),
       amountAllocated: used,
@@ -118,7 +136,7 @@ export async function PUT(
           productId: string; productName: string
           quantity: number; unitPrice: number; taxRate?: number
           reason?: string; sourceOrderId?: string; sourceTripId?: string
-          sourceReturnId?: string
+          sourceOrderLineId?: string; sourceReturnId?: string
           sequence?: number
         }>).map((l, idx) => {
           const qty = toNum(l.quantity)
@@ -140,6 +158,7 @@ export async function PUT(
             subtotalIncTax: round2(lineSubtotal + lineTax),
             reason: l.reason ? String(l.reason).trim().slice(0, 500) : null,
             sourceOrderId: l.sourceOrderId || null,
+            sourceOrderLineId: l.sourceOrderLineId || null,
             sourceTripId: l.sourceTripId || null,
             sourceReturnId: l.sourceReturnId || null,
             sequence: l.sequence ?? idx,
@@ -175,12 +194,22 @@ export async function PUT(
         }
       }
       const updated = await prisma.$transaction(async (tx) => {
-        const u = await tx.creditNote.update({
+        let u = await tx.creditNote.update({
           where: { id },
           data: updateData,
           include: { lines: { orderBy: { sequence: 'asc' } } },
         })
         if (willConfirm) {
+          const sourceInvoice = await resolveCreditNoteSourceInvoice(tx, u.customerId, u.lines)
+          if (u.sourceInvoiceId && u.sourceInvoiceId !== sourceInvoice?.id) {
+            returnError('贷记单来源发票与订单商品不一致，不能确认')
+          }
+          if (sourceInvoice && !u.sourceInvoiceId) {
+            u = await tx.creditNote.update({
+              where: { id }, data: { sourceInvoiceId: sourceInvoice.id },
+              include: { lines: { orderBy: { sequence: 'asc' } } },
+            })
+          }
           await postCreditNoteToJournal(
             tx as never,
             { id: u.id, name: u.name, customerId: u.customerId, subtotalExTax: u.subtotalExTax, totalTax: u.totalTax, totalIncTax: u.totalIncTax },

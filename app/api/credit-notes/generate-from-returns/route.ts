@@ -7,6 +7,7 @@ import { writeLog } from '@/lib/action-log'
 import { serializeApi } from '@/lib/api-serializer'
 import { toNum, round2 } from '@/lib/decimal-helpers'
 import type { TripRestaurant } from '@/lib/types'
+import { UNINVOICED_RETURN_CREDIT_ERROR } from '@/lib/finance/credit-note-source'
 
 function requestTimestamp(value: Date | string | null | undefined, fallback: Date): Date {
   if (!value) return fallback
@@ -222,12 +223,16 @@ export async function POST(req: Request) {
       const sourceOrderIds = [...new Set([...customerReturns.values()].flatMap(group => group.lines.map(line => line.sourceOrderId).filter((id): id is string => Boolean(id))))]
       const postedInvoices = sourceOrderIds.length ? await prisma.invoice.findMany({
         where: { saleOrderIds: { hasSome: sourceOrderIds }, status: { in: ['POSTED', 'PAID'] } },
-        select: { id: true, saleOrderIds: true, lines: true },
+        select: { id: true, customerId: true, saleOrderIds: true, lines: true },
       }) : []
-      for (const group of customerReturns.values()) for (const line of group.lines) {
-        if (!line.sourceOrderId) continue
-        const orderInvoices = postedInvoices.filter(invoice => invoice.saleOrderIds.includes(line.sourceOrderId!))
-        if (!orderInvoices.length) continue
+      for (const [customerId, group] of customerReturns) for (const line of group.lines) {
+        if (!line.sourceOrderId) {
+          return NextResponse.json({ error: '退货记录没有关联原订单，不能生成 Credit Note；请先匹配原订单并核实已过账发票' }, { status: 409 })
+        }
+        const orderInvoices = postedInvoices.filter(invoice => invoice.customerId === customerId && invoice.saleOrderIds.includes(line.sourceOrderId!))
+        if (!orderInvoices.length) {
+          return NextResponse.json({ error: UNINVOICED_RETURN_CREDIT_ERROR }, { status: 409 })
+        }
         const matching = orderInvoices.filter(invoice => {
           const rows = Array.isArray(invoice.lines) ? invoice.lines as Array<Record<string, unknown>> : []
           return rows.some(row => row.productId === line.productId)

@@ -2,6 +2,7 @@ import { recomputeInvoiceBalance } from '@/lib/finance/invoice-balance'
 import { Prisma } from '@/lib/generated/prisma/client'
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { nextSequenceName } from '@/lib/sequence-number'
+import { UNINVOICED_RETURN_CREDIT_ERROR } from '@/lib/finance/credit-note-source'
 
 export interface ReturnCreditNoteInput {
   sourceReturnId: string
@@ -183,6 +184,9 @@ export async function createDraftCreditNotesForReturns(
 ) {
   const valid = inputs.filter(i => i.quantity > 0 && i.amountExTax > 0.005)
   if (valid.length === 0) return []
+  if (valid.some(input => input.sourceOrderId && !input.sourceInvoiceId)) {
+    throw Object.assign(new Error(UNINVOICED_RETURN_CREDIT_ERROR), { status: 409 })
+  }
 
   const priorLines = await tx.creditNoteLine.findMany({
     where: { sourceReturnId: { in: valid.map(i => i.sourceReturnId) } },

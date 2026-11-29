@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { rankByRelevance } from '@/lib/search-rank'
 import { cycleIndex } from '@/lib/cycle-index'
+import { PRODUCT_SEARCH_ACTIVE_ITEM_CLASS, PRODUCT_SEARCH_ITEM_CLASS, PRODUCT_SEARCH_MIN_WIDTH } from './product-search-ui'
 
 interface Props<P extends { id: string; name: string; internalRef?: string | null; category?: string | null; qtyOnHand?: number | null; purchaseUomSpec?: string | null }> {
   value: string
@@ -13,6 +14,7 @@ interface Props<P extends { id: string; name: string; internalRef?: string | nul
   inputClassName?: string
   showOnHandQuantity?: boolean
   portalDropdown?: boolean
+  dropdownMinWidth?: number
   maxResults?: number
   showOnEmptyQuery?: boolean
   externalRef?: React.RefObject<HTMLInputElement | null>
@@ -32,7 +34,8 @@ export default function ProductSearchInput<
   placeholder = 'Search products…',
   inputClassName,
   showOnHandQuantity = false,
-  portalDropdown = false,
+  portalDropdown = true,
+  dropdownMinWidth = PRODUCT_SEARCH_MIN_WIDTH,
   maxResults = 20,
   showOnEmptyQuery = true,
   externalRef,
@@ -72,14 +75,15 @@ export default function ProductSearchInput<
     // 避免输入框刚好在视口正中间时来回跳
     const placement: 'below' | 'above' = spaceBelow < 120 && spaceAbove > spaceBelow ? 'above' : 'below'
     const maxHeight = Math.max(120, Math.min(320, (placement === 'below' ? spaceBelow : spaceAbove)))
+    const width = Math.min(window.innerWidth - 16, Math.max(r.width, dropdownMinWidth))
     setRect({
-      left: r.left,
-      width: r.width,
+      left: Math.max(8, Math.min(r.left, window.innerWidth - 8 - width)),
+      width,
       maxHeight,
       placement,
       offset: placement === 'below' ? r.bottom + 2 : window.innerHeight - r.top + 2,
     })
-  }, [inputRef])
+  }, [inputRef, dropdownMinWidth])
 
   // 下拉开着时持续跟手：输入框所在的弹窗/容器内部滚动(本页就是这种场景——
   // "识别结果核对"弹窗本身 overflow-auto)不会触发 resize，只会触发 scroll，
@@ -126,7 +130,7 @@ export default function ProductSearchInput<
       type="button"
       onMouseDown={() => { select(p); setHighlight(-1) }}
       onMouseEnter={() => setHighlight(idx)}
-      className={`w-full text-left px-3 py-2 text-sm text-gray-700 ${idx === highlight ? 'bg-[#875A7B]/20' : 'hover:bg-[#875A7B]/20'}`}
+      className={`${PRODUCT_SEARCH_ITEM_CLASS} ${idx === highlight ? PRODUCT_SEARCH_ACTIVE_ITEM_CLASS : ''}`}
     >
       <span className="font-medium">{p.name}</span>
       {p.purchaseUomSpec && <span className="ml-2 text-xs text-gray-500">({p.purchaseUomSpec})</span>}
@@ -201,7 +205,7 @@ export default function ProductSearchInput<
             position: 'fixed',
             [rect.placement === 'below' ? 'top' : 'bottom']: rect.offset,
             left: rect.left,
-            width: Math.max(rect.width, 288),
+            width: rect.width,
             maxHeight: rect.maxHeight,
             zIndex: 9999,
           }}

@@ -23,6 +23,8 @@ interface Line {
   taxRate: number
   reason?: string | null
   sourceOrderId?: string | null
+  sourceOrderLineId?: string | null
+  sourceOrderCode?: string | null
   sourceTripId?: string | null
   sourceReturnId?: string | null
   sequence: number
@@ -81,7 +83,7 @@ export default function CreditNoteDetailPage() {
     try {
       const saved = await apiPut<Note>(`/api/credit-notes/${note.id}`, {
         notes,
-        lines: lines.map(({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceTripId, sourceReturnId, sequence }) => ({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceTripId, sourceReturnId, sequence })),
+        lines: lines.map(({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceOrderLineId, sourceTripId, sourceReturnId, sequence }) => ({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceOrderLineId, sourceTripId, sourceReturnId, sequence })),
       })
       setNote(saved)
       setLines(saved.lines.map((line, i) => ({ ...line, sequence: line.sequence ?? i })))
@@ -105,7 +107,7 @@ export default function CreditNoteDetailPage() {
       if (editing) {
         await apiPut(`/api/credit-notes/${note.id}`, {
           notes,
-          lines: lines.map(({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceTripId, sourceReturnId, sequence }) => ({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceTripId, sourceReturnId, sequence })),
+          lines: lines.map(({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceOrderLineId, sourceTripId, sourceReturnId, sequence }) => ({ productId, productName, quantity, unitPrice, taxRate, reason, sourceOrderId, sourceOrderLineId, sourceTripId, sourceReturnId, sequence })),
         })
       }
       const updated = await apiPut<Note>(`/api/credit-notes/${note.id}`, { status })
@@ -131,6 +133,7 @@ export default function CreditNoteDetailPage() {
 
   if (!note) return <div className="p-6 text-sm text-gray-500">{isEn ? 'Loading credit note…' : '正在加载贷记单…'}</div>
   const editableNow = editing && canEdit
+  const orderBasedWithoutInvoice = note.lines.some(line => line.sourceOrderId || line.sourceReturnId) && !note.sourceInvoice
   const badge = note.status === 'CONFIRMED' ? 'bg-blue-100 text-blue-700' : note.status === 'SETTLED' ? 'bg-green-100 text-green-700' : note.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
 
   return <div className="min-h-full bg-gray-50 p-4 md:p-6">
@@ -154,15 +157,21 @@ export default function CreditNoteDetailPage() {
         <div><div className="text-xs uppercase text-gray-500">{isEn ? 'Source invoice reference' : '来源发票参考'}</div>{note.sourceInvoice ? <Link className="mt-1 inline-block font-mono text-[#714B67] hover:underline" href={`${prefix}/classic/finance/invoices/${note.sourceInvoice.id}`}>{note.sourceInvoice.name}</Link> : <div className="mt-1 text-gray-400">—</div>}</div>
         <div><div className="text-xs uppercase text-gray-500">{isEn ? 'Notes' : '备注'}</div>{editableNow ? <textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} className="mt-1 w-full rounded border px-2 py-1" /> : <div className="mt-1 whitespace-pre-wrap">{note.notes || '—'}</div>}</div>
       </section>
+      {orderBasedWithoutInvoice && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+        {isEn
+          ? 'This credit note has an order/return source but no uniquely matched posted invoice. Finance must review it. For an unbilled same-day return, adjust the delivered quantity and invoice the net quantity; do not issue a credit note.'
+          : '此贷记单有订单/退货来源，但未匹配到唯一的已过账原发票，须由会计核查。若属于尚未开票的当日退货，应调整最终实送数量后开票，不应开具 Credit Note。'}
+      </div>}
 
       <section className="overflow-hidden rounded-xl border bg-white">
         <div className="flex items-center justify-between border-b bg-[#f3eff5] px-5 py-3"><h2 className="font-semibold">{isEn ? 'Credit note lines' : '贷记单明细'}</h2>{editableNow && <Button variant="outline" size="sm" onClick={addLine}>+ {isEn ? 'Add a product' : '添加商品'}</Button>}</div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-sm">
-            <thead className="border-b bg-gray-50 text-xs text-gray-500"><tr><th className="px-4 py-3 text-left">{isEn ? 'Product' : '商品'}</th><th className="px-4 py-3 text-right">{isEn ? 'Qty' : '数量'}</th><th className="px-4 py-3 text-right">{isEn ? 'Unit price' : '单价'}</th><th className="px-4 py-3 text-right">{isEn ? 'Tax %' : '税率 %'}</th><th className="px-4 py-3 text-right">{isEn ? 'Total incl. tax' : '含税小计'}</th><th className="px-4 py-3 text-left">{isEn ? 'Reason' : '原因'}</th>{editableNow && <th />}</tr></thead>
+          <table className="w-full min-w-[920px] text-sm">
+            <thead className="border-b bg-gray-50 text-xs text-gray-500"><tr><th className="px-4 py-3 text-left">{isEn ? 'Product' : '商品'}</th><th className="px-4 py-3 text-left">{isEn ? 'Source order' : '来源订单'}</th><th className="px-4 py-3 text-right">{isEn ? 'Qty' : '数量'}</th><th className="px-4 py-3 text-right">{isEn ? 'Unit price' : '单价'}</th><th className="px-4 py-3 text-right">{isEn ? 'Tax %' : '税率 %'}</th><th className="px-4 py-3 text-right">{isEn ? 'Total incl. tax' : '含税小计'}</th><th className="px-4 py-3 text-left">{isEn ? 'Reason' : '原因'}</th>{editableNow && <th />}</tr></thead>
             <tbody className="divide-y divide-gray-100">
               {lines.map((line, index) => <tr key={line.id}>
                 <td className="min-w-64 px-4 py-3">{editableNow ? <ProductSearchInput<Product> value={line.productName} onChange={value => setLines(rows => rows.map((row, i) => i === index ? { ...row, productName: value, productId: '' } : row))} onSelect={product => setLines(rows => rows.map((row, i) => i === index ? { ...row, productId: product.id, productName: product.name } : row))} products={products} placeholder={isEn ? 'Search products…' : '搜索商品…'} inputClassName="w-full rounded border px-2 py-1.5" portalDropdown /> : line.productName}</td>
+                <td className="px-4 py-3">{line.sourceOrderId ? <Link className="font-mono text-[#714B67] hover:underline" href={`${prefix}/classic/operator/orders/${line.sourceOrderId}`}>{line.sourceOrderCode || line.sourceOrderId.slice(-8)}</Link> : '—'}</td>
                 <td className="px-4 py-3 text-right">{editableNow ? <input aria-label="Quantity" type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => setLines(rows => rows.map((row, i) => i === index ? { ...row, quantity: Number(e.target.value) } : row))} className="w-24 rounded border px-2 py-1 text-right" /> : line.quantity}</td>
                 <td className="px-4 py-3 text-right">{editableNow ? <input aria-label="Unit price" type="number" min="0" step="0.01" value={line.unitPrice} onChange={e => setLines(rows => rows.map((row, i) => i === index ? { ...row, unitPrice: Number(e.target.value) } : row))} className="w-28 rounded border px-2 py-1 text-right" /> : `€${Number(line.unitPrice).toFixed(2)}`}</td>
                 <td className="px-4 py-3 text-right">{editableNow ? <input aria-label="Tax rate" type="number" min="0" step="0.01" value={Number(line.taxRate) * 100} onChange={e => setLines(rows => rows.map((row, i) => i === index ? { ...row, taxRate: Number(e.target.value) / 100 } : row))} className="w-20 rounded border px-2 py-1 text-right" /> : `${(Number(line.taxRate) * 100).toFixed(1)}%`}</td>
@@ -170,9 +179,9 @@ export default function CreditNoteDetailPage() {
                 <td className="px-4 py-3">{editableNow ? <input value={line.reason ?? ''} onChange={e => setLines(rows => rows.map((row, i) => i === index ? { ...row, reason: e.target.value } : row))} className="w-full min-w-40 rounded border px-2 py-1" /> : (line.reason || '—')}</td>
                 {editableNow && <td className="px-3 py-3"><button className="text-red-600" onClick={() => setLines(rows => rows.filter((_, i) => i !== index).map((row, i) => ({ ...row, sequence: i })))}>{isEn ? 'Remove' : '删除'}</button></td>}
               </tr>)}
-              {lines.length === 0 && <tr><td colSpan={editableNow ? 7 : 6} className="px-4 py-12 text-center text-gray-400">{editableNow ? (isEn ? 'Blank draft. Add products when ready.' : '空白草稿，可按需添加商品明细。') : (isEn ? 'No lines' : '暂无明细')}</td></tr>}
+              {lines.length === 0 && <tr><td colSpan={editableNow ? 8 : 7} className="px-4 py-12 text-center text-gray-400">{editableNow ? (isEn ? 'Blank draft. Add products when ready.' : '空白草稿，可按需添加商品明细。') : (isEn ? 'No lines' : '暂无明细')}</td></tr>}
             </tbody>
-            <tfoot className="border-t bg-gray-50"><tr><td colSpan={editableNow ? 4 : 4} className="px-4 py-3 font-semibold">{isEn ? 'Total (incl. tax)' : '含税合计'}</td><td className="px-4 py-3 text-right text-base font-bold">€{(editableNow ? total : Number(note.totalIncTax)).toFixed(2)}</td><td colSpan={editableNow ? 2 : 1} /></tr></tfoot>
+            <tfoot className="border-t bg-gray-50"><tr><td colSpan={5} className="px-4 py-3 font-semibold">{isEn ? 'Total (incl. tax)' : '含税合计'}</td><td className="px-4 py-3 text-right text-base font-bold">€{(editableNow ? total : Number(note.totalIncTax)).toFixed(2)}</td><td colSpan={editableNow ? 2 : 1} /></tr></tfoot>
           </table>
         </div>
       </section>

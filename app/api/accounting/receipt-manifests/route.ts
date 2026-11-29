@@ -60,6 +60,28 @@ export async function POST(req: Request) {
       const body = await req.json()
       const sales = ['review_paper', 'review_legacy'].includes(body.action)
       if (!userHasPermission(user, sales ? permissions[1] : permissions[0])) returnError('权限不足', 403)
+      // The main write-off scanner must persist the same scan fact checked by
+      // assertReceiptIssuesResolved; its former selection marker was client-only.
+      if (body.action === 'scan_order') {
+        const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : ''
+        if (!orderId) returnError('请选择有效订单', 400)
+        const result = await prisma.$transaction(async tx => {
+          // Match the write-off transaction's lock order so a scan cannot race
+          // with confirmation and get rejected using an older scan state.
+          await lockReturnOrders(tx, [orderId])
+          const order = await tx.order.findUnique({ where: { id: orderId }, select: { id: true } })
+          if (!order) returnError('订单不存在或已变更，请刷新后重试', 404)
+          const entries = await tx.receiptManifestEntry.findMany({
+            where: { orderId }, select: { tripId: true, scannedAt: true },
+          })
+          if (!entries.length) return { scanned: false, manifestFound: false, updated: 0 }
+          const updated = await tx.receiptManifestEntry.updateMany({
+            where: { orderId, scannedAt: null }, data: { scannedAt: new Date() },
+          })
+          return { scanned: true, manifestFound: true, updated: updated.count }
+        })
+        return NextResponse.json(result)
+      }
       if (body.action === 'review_legacy') {
         const orderId = typeof body.orderId === 'string' ? body.orderId : ''
         const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : ''

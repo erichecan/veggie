@@ -13,7 +13,7 @@ export function ProductGrid({
 }: {
   products: Product[]
   cart: CartItem[]
-  addToCart: (p: Product) => void
+  addToCart: (p: Product, quantity?: number) => void
   setQty: (productId: string, qty: number, uomName?: string | null) => void
   page: number
   totalPages: number
@@ -26,6 +26,7 @@ export function ProductGrid({
   // 商品配了多个可售单位（如 CASE + PACK）时，每张卡片各自记自己当前选中的单位；
   // key 是 productId，没选过（或该商品只有 1 个单位）时按 saleUoms 里的默认单位走
   const [selectedUom, setSelectedUom] = useState<Record<string, string>>({})
+  const [quantityInputs, setQuantityInputs] = useState<Record<string, string>>({})
 
   return (
     <>
@@ -38,6 +39,10 @@ export function ProductGrid({
           const effectiveUomName = activeUnit?.uomName ?? p.uomName
           const effectivePrice = activeUnit?.price ?? p.customerPrice
           const inCart = cart.find((c) => c.productId === p.id && c.uomName === effectiveUomName)
+          const quantityKey = `${p.id}:${activeUnit?.uomId ?? p.uomId ?? 'default'}`
+          const quantityDraft = quantityInputs[quantityKey] ?? '1'
+          const selectedQuantity = Number(quantityDraft)
+          const displayQuantity = quantityInputs[quantityKey] ?? String(inCart?.quantity ?? 1)
           // 原型演示：起订量提示——真实规则(哪些商品有起订量、门槛多少)还没定，只在第一页第一张卡片上演示样式
           const showMoqDemo = idx === 0 && page === 1 && !activeSearch
           return (
@@ -82,7 +87,7 @@ export function ProductGrid({
                   </p>
                 )}
               </div>
-              <div className="flex items-center justify-between mt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
                 <span className="flex items-baseline gap-1.5">
                   {p.promoLabel && p.originalPrice != null && p.customerPrice != null && p.originalPrice !== p.customerPrice && (
                     <span className="text-xs text-gray-400 line-through">{eur(p.originalPrice)}</span>
@@ -99,21 +104,56 @@ export function ProductGrid({
                     {isEn ? 'Out of stock' : '暂时缺货'}
                   </button>
                 ) : effectivePrice != null ? (
-                  inCart ? (
-                    <div className="flex items-center gap-1.5">
-                      <button onClick={() => setQty(p.id, inCart.quantity - 1, effectiveUomName)}
-                        className="w-7 h-7 rounded border text-sm flex items-center justify-center hover:bg-gray-100">−</button>
-                      <span className="text-sm font-medium w-8 text-center">{inCart.quantity}</span>
-                      <button onClick={() => setQty(p.id, inCart.quantity + 1, effectiveUomName)}
-                        className="w-7 h-7 rounded border text-sm flex items-center justify-center hover:bg-gray-100">+</button>
+                  <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                    <div className="flex shrink-0 items-center gap-1.5" aria-label={isEn ? `Quantity for ${p.name}` : `${p.name}数量`}>
+                      <button type="button" aria-label={isEn ? `Decrease ${p.name} quantity` : `减少${p.name}数量`} disabled={!inCart && (!Number.isFinite(selectedQuantity) || selectedQuantity <= 1)} onClick={() => {
+                        const next = Math.max(0, (Number.isFinite(Number(displayQuantity)) ? Number(displayQuantity) : 1) - 1)
+                        if (inCart) setQty(p.id, next, effectiveUomName)
+                        else setQuantityInputs(current => ({ ...current, [quantityKey]: String(Math.max(1, next)) }))
+                      }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border text-base hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40">−</button>
+                      <input
+                        type="number"
+                        min="1"
+                        step="0.5"
+                        inputMode="decimal"
+                        aria-label={isEn ? `Quantity for ${p.name}` : `${p.name}数量`}
+                        value={displayQuantity}
+                        onChange={event => {
+                          setQuantityInputs(current => ({ ...current, [quantityKey]: event.target.value }))
+                        }}
+                        onBlur={event => {
+                          const value = Number(event.currentTarget.value)
+                          if (!Number.isFinite(value) || value < 1) {
+                            setQuantityInputs(current => { const next = { ...current }; delete next[quantityKey]; return next })
+                          } else {
+                            if (inCart) {
+                              if (value !== inCart.quantity) setQty(p.id, value, effectiveUomName)
+                              setQuantityInputs(current => { const next = { ...current }; delete next[quantityKey]; return next })
+                            } else {
+                              setQuantityInputs(current => ({ ...current, [quantityKey]: String(value) }))
+                            }
+                          }
+                        }}
+                        onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                        className="h-8 w-14 rounded-lg border border-gray-200 px-1 text-center text-sm focus:border-green-700 focus:outline-none"
+                      />
+                      <button type="button" aria-label={isEn ? `Increase ${p.name} quantity` : `增加${p.name}数量`} onClick={() => {
+                        const next = (Number.isFinite(Number(displayQuantity)) ? Number(displayQuantity) : 1) + 1
+                        if (inCart) setQty(p.id, next, effectiveUomName)
+                        else setQuantityInputs(current => ({ ...current, [quantityKey]: String(next) }))
+                      }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border text-base hover:bg-gray-100">+</button>
                     </div>
-                  ) : (
-                    <button onClick={() => addToCart(activeUnit ? { ...p, uomId: activeUnit.uomId, uomName: activeUnit.uomName, customerPrice: activeUnit.price } : p)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors"
+                    {!inCart && <button type="button" onClick={() => {
+                      addToCart(activeUnit ? { ...p, uomId: activeUnit.uomId, uomName: activeUnit.uomName, customerPrice: activeUnit.price } : p, selectedQuantity)
+                      setQuantityInputs(current => { const next = { ...current }; delete next[quantityKey]; return next })
+                    }}
+                      className="shrink-0 rounded-lg px-3 py-2 text-xs font-medium text-white transition-colors"
                       style={{ background: PRIMARY }}>
                       {isEn ? 'Add to Cart' : '加入购物车'}
-                    </button>
-                  )
+                    </button>}
+                  </div>
                 ) : (
                   <span className="text-xs text-gray-400">{isEn ? 'No price available' : '暂无报价'}</span>
                 )}

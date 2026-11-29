@@ -35,6 +35,10 @@ export interface ReturnRow {
   paymentMethod: string
   orderStatus: string
   returnStatus: ReturnState
+  /** Whether this order is included in an expected receipt manifest. */
+  receiptExpected: boolean
+  /** Whether an expected receipt manifest has a persisted scan for this order. */
+  receiptScanned: boolean
   returnIssueNote: string | null
   returnConfirmedAt: string | null
   returnConfirmedBy: string | null
@@ -103,6 +107,12 @@ export async function listReturns(query: ReturnQuery, now = new Date()) {
   })
 
   const today = toDayKey(now)
+  const receiptEntries = await prisma.receiptManifestEntry.findMany({
+    where: { orderId: { in: orders.map(o => o.id) } },
+    select: { orderId: true, scannedAt: true },
+  })
+  const expectedOrderIds = new Set(receiptEntries.map(entry => entry.orderId))
+  const scannedOrderIds = new Set(receiptEntries.filter(entry => entry.scannedAt).map(entry => entry.orderId))
   const goodsReturnFlags = await getGoodsReturnFlags(orders.map(o => o.id))
   const rows: ReturnRow[] = (await attachWaveDisplay(serializeApi(orders) as Array<typeof orders[number] & { id: string; deliveryBatchDisplay?: string | null }>))
     .map(o => {
@@ -117,6 +127,8 @@ export async function listReturns(query: ReturnQuery, now = new Date()) {
         paymentMethod: String(o.paymentMethod),
         orderStatus: String(o.status),
         returnStatus: String(o.returnStatus) as ReturnState,
+        receiptExpected: expectedOrderIds.has(o.id),
+        receiptScanned: scannedOrderIds.has(o.id),
         returnIssueNote: o.returnIssueNote ?? null,
         returnConfirmedAt: o.returnConfirmedAt ? String(o.returnConfirmedAt) : null,
         returnConfirmedBy: o.returnConfirmedBy ?? null,
