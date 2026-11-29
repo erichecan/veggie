@@ -36,6 +36,11 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum WebsiteAvailability {
+  CONTINUE_SALE_IF_OUT_OF_STOCK
+  STOP_SALE_IF_OUT_OF_STOCK
+}
+
 enum OrderStatus {
   PENDING
   CONFIRMED
@@ -372,6 +377,8 @@ model Product {
   /// 门户下单被拒，但内部下单 / 报价单照常可用——与 canBeSold（内外都停售）是两回事。默认 true，
   /// 上线时不会有任何商品消失
   showInPortal     Boolean     @default(true)
+  /// 餐馆购物网站的缺货策略；默认缺货时仍允许继续销售
+  websiteAvailability WebsiteAvailability @default(CONTINUE_SALE_IF_OUT_OF_STOCK)
   canBePurchased   Boolean     @default(true)
   description      String?
   saleDescription  String?

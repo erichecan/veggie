@@ -178,6 +178,7 @@ export default function ClassicProductDetailPage() {
     type: 'product',
     canBeSold: true,
     showInPortal: true,
+    websiteAvailability: 'CONTINUE_SALE_IF_OUT_OF_STOCK',
     canBePurchased: true,
     isPackaging: false,
     canBeExpensed: false,
@@ -827,6 +828,25 @@ export default function ClassicProductDetailPage() {
                       {label}
                     </label>
                   ))}
+                </div>
+                <div className="mt-3 max-w-xl">
+                  <label htmlFor="website-availability" className="block text-sm font-medium text-gray-700">
+                    {isEn ? 'Website availability' : '餐馆网站缺货销售策略'}
+                  </label>
+                  <select
+                    id="website-availability"
+                    value={tmpl.websiteAvailability ?? 'CONTINUE_SALE_IF_OUT_OF_STOCK'}
+                    onChange={event => setField('websiteAvailability', event.target.value as ProductTemplate['websiteAvailability'])}
+                    disabled={!editMode}
+                    className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-600"
+                  >
+                    <option value="CONTINUE_SALE_IF_OUT_OF_STOCK">
+                      {isEn ? 'Continue sale if out of stock (default)' : '缺货时继续销售（默认）'}
+                    </option>
+                    <option value="STOP_SALE_IF_OUT_OF_STOCK">
+                      {isEn ? 'Stop sale if out of stock' : '缺货时停止销售'}
+                    </option>
+                  </select>
                 </div>
               </div>
             </div>

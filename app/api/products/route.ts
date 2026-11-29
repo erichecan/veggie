@@ -188,6 +188,12 @@ export async function POST(req: Request) {
       // Prisma 抛 P2002 被下面 catch 吞成笼统的 500(20261001 客户反馈复制商品报
       // "Server temporarily unavailable" 定位到的根因)。
       const { saleUoms: _saleUoms, id: _id, productNo: _productNo, ...data } = await req.json()
+      if (data.websiteAvailability !== undefined && ![
+        'CONTINUE_SALE_IF_OUT_OF_STOCK',
+        'STOP_SALE_IF_OUT_OF_STOCK',
+      ].includes(String(data.websiteAvailability))) {
+        return NextResponse.json({ error: '无效的缺货销售策略' }, { status: 400 })
+      }
       const product = await prisma.product.create({
         data: {
           ...data,

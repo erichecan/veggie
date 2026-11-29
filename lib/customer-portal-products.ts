@@ -39,30 +39,42 @@ export type ProductRowWithUom = Prisma.ProductGetPayload<{
 }>
 
 /**
- * 门户「缺货」口径（20261028 客户需求：缺货不能加入购物车、不能下单）：现存量 qtyOnHand <= 0，
- * 不分商品类型。卡片的 outOfStock 与下单闸门 portalOrderBlockers 共用这一处，避免两边口径漂移。
- * ⚠️ 已知取舍：库存数据维护不全时会挡掉不少商品（开发库曾实测 46.5% 为 <= 0）——这是客户
- * 明确选择的规则，不是疏漏。
+ * 门户的物理缺货判断：现存量 qtyOnHand <= 0，不分商品类型。是否因此禁止购买，
+ * 还要看 Product.websiteAvailability。
  */
 export function isPortalOutOfStock(qtyOnHand: unknown): boolean {
   return toNum(qtyOnHand) <= 0
+}
+
+export function isPortalSaleBlockedByStock(
+  qtyOnHand: unknown,
+  websiteAvailability: string | null | undefined,
+): boolean {
+  return isPortalOutOfStock(qtyOnHand)
+    && websiteAvailability === 'STOP_SALE_IF_OUT_OF_STOCK'
 }
 
 /**
  * 门户下单前的商品闸门：返回不能下单的商品名，按原因分组。
  * - unavailable：取消了 Can be Sold，或取消了「在客户门户显示」——客户端看不到它，
  *   但购物车（localStorage）里可能还留着之前加进去的
- * - outOfStock：现存量 <= 0（见 isPortalOutOfStock）
+ * - outOfStock：现存量 <= 0 且商品策略为 STOP_SALE_IF_OUT_OF_STOCK
  * 同一商品两者都命中时只算 unavailable，提示里不重复出现。
  */
 export function portalOrderBlockers(
-  products: ReadonlyArray<{ name: string; canBeSold: boolean; showInPortal: boolean; qtyOnHand: unknown }>,
+  products: ReadonlyArray<{
+    name: string
+    canBeSold: boolean
+    showInPortal: boolean
+    qtyOnHand: unknown
+    websiteAvailability?: string | null
+  }>,
 ): { unavailable: string[]; outOfStock: string[] } {
   const unavailable: string[] = []
   const outOfStock: string[] = []
   for (const p of products) {
     if (!p.canBeSold || !p.showInPortal) unavailable.push(p.name)
-    else if (isPortalOutOfStock(p.qtyOnHand)) outOfStock.push(p.name)
+    else if (isPortalSaleBlockedByStock(p.qtyOnHand, p.websiteAvailability)) outOfStock.push(p.name)
   }
   return { unavailable, outOfStock }
 }
@@ -87,7 +99,7 @@ export interface CustomerProductCard {
   categoryId: string | null
   /** ACTIVE / INACTIVE 等，商品状态快照 —— "再来一单"要靠它判断商品是否还能买 */
   status: string
-  /** qtyOnHand <= 0（isPortalOutOfStock）。20261028 起门户据此禁用加入购物车，下单接口同口径拒收 */
+  /** 缺货且策略为 STOP_SALE_IF_OUT_OF_STOCK 时为 true；作为门户缺货提示和购买拦截 */
   outOfStock: boolean
   /** createdAt 在 NEW_PRODUCT_DAYS 天内 */
   isNew: boolean
@@ -195,7 +207,7 @@ export async function buildCustomerProductCards(
       internalRef: p.internalRef,
       categoryId: p.categoryId ?? null,
       status: p.status ?? 'ACTIVE',
-      outOfStock: isPortalOutOfStock(p.qtyOnHand),
+      outOfStock: isPortalSaleBlockedByStock(p.qtyOnHand, p.websiteAvailability),
       isNew,
       promoLabel: resolution.promoLabel ?? null,
       originalPrice: resolution.originalPrice ?? null,

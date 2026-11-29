@@ -203,11 +203,11 @@ export async function POST(req: Request) {
 
       // 商品闸门——购物车（localStorage）里可能还留着状态变化之前加进去的商品：
       // - 不可售(20261009，与内部下单 /api/orders 同一道闸门)或取消了「在客户门户显示」(20261028)
-      // - 缺货：现存量 <= 0(20261028 客户需求，口径见 lib/customer-portal-products.ts isPortalOutOfStock)
+      // - 缺货停售：现存量 <= 0 且 websiteAvailability=STOP_SALE_IF_OUT_OF_STOCK
       // 前端已对这些商品禁用加入购物车，这里是权威兜底，绕过前端直接调接口同样被拒
       const blockers = portalOrderBlockers(await prisma.product.findMany({
         where: { id: { in: submittedItems.map((i: { productId?: string }) => String(i.productId ?? '')) } },
-        select: { name: true, canBeSold: true, showInPortal: true, qtyOnHand: true },
+        select: { name: true, canBeSold: true, showInPortal: true, qtyOnHand: true, websiteAvailability: true },
       }))
       if (blockers.unavailable.length > 0) {
         return NextResponse.json({

@@ -43,6 +43,7 @@ export interface ProductAttribute {
 // ─── 商品模板（对应 Odoo product.template）────────────────────────────────────
 export type ProductType = 'product' | 'consu' | 'service'
 export type ProductStatus = 'draft' | 'active' | 'archived'
+export type WebsiteAvailability = 'CONTINUE_SALE_IF_OUT_OF_STOCK' | 'STOP_SALE_IF_OUT_OF_STOCK'
 
 export interface TemplateAttributeLine {
   attributeId: string
@@ -129,6 +130,7 @@ export interface ProductTemplate {
   canBeSold: boolean
   /** 客户门户是否展示 / 能否在门户下单，默认 true（见 schema Product.showInPortal） */
   showInPortal?: boolean
+  websiteAvailability?: WebsiteAvailability
   canBePurchased: boolean
   description?: string       // 内部备注
   saleDescription?: string   // 销售描述（打印到报价单）
@@ -230,6 +232,7 @@ export interface Product {
   type?: ProductType
   canBeSold?: boolean
   showInPortal?: boolean
+  websiteAvailability?: WebsiteAvailability
   canBePurchased?: boolean
   description?: string
   saleDescription?: string

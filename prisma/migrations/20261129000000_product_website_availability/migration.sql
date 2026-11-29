@@ -1,0 +1,7 @@
+CREATE TYPE "WebsiteAvailability" AS ENUM (
+  'CONTINUE_SALE_IF_OUT_OF_STOCK',
+  'STOP_SALE_IF_OUT_OF_STOCK'
+);
+
+ALTER TABLE "Product"
+ADD COLUMN "websiteAvailability" "WebsiteAvailability" NOT NULL DEFAULT 'CONTINUE_SALE_IF_OUT_OF_STOCK';

@@ -11,12 +11,12 @@ import { ruleChangesToLogChanges } from '@/lib/pricelist-diff'
 const PRODUCT_TRACKED_FIELDS = [
   'name', 'internalRef', 'listPrice', 'standardPrice', 'qtyOnHand',
   'active', 'categoryId', 'customerTaxRate', 'commissionPrice', 'status',
-  'variantAttributes', 'images', 'weight', 'safetyStockMin',
+  'variantAttributes', 'images', 'weight', 'safetyStockMin', 'websiteAvailability',
 ]
 const PRODUCT_WRITABLE_FIELDS = new Set([
   'name', 'variantAttributes', 'internalRef', 'listPrice', 'standardPrice', 'active',
   'categoryId', 'customerTaxRate', 'commissionPrice', 'images', 'spec', 'price',
-  'safetyStockMin', 'status', 'type', 'sequence', 'canBeSold', 'showInPortal',
+  'safetyStockMin', 'status', 'type', 'sequence', 'canBeSold', 'showInPortal', 'websiteAvailability',
   'canBePurchased', 'description', 'saleDescription', 'weight', 'netWeight', 'volume',
   'isPackaging', 'canBeExpensed', 'uomId', 'purchaseUomId', 'unitOfMeasure',
   'purchaseUoM', 'tracking', 'websitePublished', 'websiteName', 'vendorTaxRate', 'barcode',
@@ -64,6 +64,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         if (!Number.isFinite(safetyStockMin) || safetyStockMin < 0 || safetyStockMin > 1000000) {
           return NextResponse.json({ error: '库存预警值必须在 0–1,000,000 之间' }, { status: 400 })
         }
+      }
+      if (data.websiteAvailability !== undefined && ![
+        'CONTINUE_SALE_IF_OUT_OF_STOCK',
+        'STOP_SALE_IF_OUT_OF_STOCK',
+      ].includes(String(data.websiteAvailability))) {
+        return NextResponse.json({ error: '无效的缺货销售策略' }, { status: 400 })
       }
 
       const before = await prisma.product.findUnique({ where: { id } })
