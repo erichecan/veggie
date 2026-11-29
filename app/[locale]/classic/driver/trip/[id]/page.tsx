@@ -272,13 +272,23 @@ export default function ClassicTripExecutePage({ params }: { params: Promise<{ i
     setExceptionModal({ restId })
   }
 
-  function handleExceptionPhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleExceptionPhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => setExceptionPhoto(reader.result as string)
-    reader.readAsDataURL(file)
-    e.target.value = ''
+    if (!file.type.startsWith('image/')) {
+      toast.error(isEn ? 'Please select an image' : '请选择图片文件')
+      e.target.value = ''
+      return
+    }
+    try {
+      // 司机现场照片来自手机相机，原图可能有数 MB。异常提交走 JSON API，
+      // 大 Base64 请求会超过托管代理的 body 限制并被包装成通用 5xx。
+      setExceptionPhoto(await compressPodPhoto(file, 420 * 1024))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isEn ? 'Photo processing failed' : '照片处理失败'))
+    } finally {
+      e.target.value = ''
+    }
   }
 
   /**
@@ -364,7 +374,7 @@ export default function ClassicTripExecutePage({ params }: { params: Promise<{ i
     }
   }
 
-  async function compressPodPhoto(file: File): Promise<string> {
+  async function compressPodPhoto(file: File, maxBytes = 900 * 1024): Promise<string> {
     const objectUrl = URL.createObjectURL(file)
     try {
       const image = new Image()
@@ -386,11 +396,12 @@ export default function ClassicTripExecutePage({ params }: { params: Promise<{ i
       // iPhone 原图可能很大。压缩为 JPEG，避免把数 MB 的原图塞进整条行程 JSON。
       let quality = 0.78
       let blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
-      while (blob && blob.size > 900 * 1024 && quality > 0.48) {
+      while (blob && blob.size > maxBytes && quality > 0.28) {
         quality -= 0.1
         blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
       }
       if (!blob) throw new Error(isEn ? 'Could not prepare this image' : '图片处理失败')
+      if (blob.size > maxBytes) throw new Error(isEn ? 'Photo is too large after compression' : '照片压缩后仍然过大，请重新拍摄')
       return await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image conversion failed'))
