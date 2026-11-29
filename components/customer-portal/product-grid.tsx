@@ -71,15 +71,25 @@ export function ProductGrid({
                   {p.internalRef && <span> · {p.internalRef}</span>}
                 </p>
                 {saleUoms && saleUoms.length > 1 && (
-                  <select
-                    value={activeUnit?.uomId ?? ''}
-                    onChange={(e) => setSelectedUom((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                    className="mt-1 text-xs border rounded px-1.5 py-1 w-full"
-                  >
-                    {saleUoms.map((u) => (
-                      <option key={u.uomId} value={u.uomId}>{u.uomName || (isEn ? 'unit' : '个')}</option>
-                    ))}
-                  </select>
+                  <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={isEn ? `Choose a size for ${p.name}` : `选择${p.name}的包装规格`}>
+                    {saleUoms.map((u) => {
+                      const selected = u.uomId === activeUnit?.uomId
+                      return (
+                        <button
+                          key={u.uomId}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setSelectedUom((prev) => ({ ...prev, [p.id]: u.uomId }))}
+                          className={`min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-1 ${selected
+                            ? 'border-green-800 bg-green-800 text-white'
+                            : 'border-gray-300 bg-white text-gray-800 hover:border-green-700 hover:text-green-800'
+                          }`}
+                        >
+                          {u.uomName || (isEn ? 'unit' : '个')}
+                        </button>
+                      )
+                    })}
+                  </div>
                 )}
                 {showMoqDemo && (
                   <p className="text-xs text-amber-600 mt-1 border border-dashed border-amber-300 bg-amber-50 rounded px-2 py-0.5 inline-block">
