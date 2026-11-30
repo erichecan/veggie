@@ -9,6 +9,7 @@ import { serializeApi } from '@/lib/api-serializer'
 import { writebackInvoicedQty } from '@/lib/invoice-invoiced-qty'
 import { computeDueDate } from '@/lib/payment-terms'
 import { nextInvoiceName, type InvoiceTx } from '@/lib/invoice-from-order'
+import { assertDraftInvoiceQuantitiesMatchOrders } from '@/lib/draft-invoice-quantity'
 
 /**
  * 不分页调用的兜底上限。
@@ -255,6 +256,7 @@ export async function POST(req: Request) {
         return prisma.$transaction(async (tx) => {
           await lockReturnOrders(tx, saleOrderIds)
           await assertReturnsResolved(tx, saleOrderIds)
+          await assertDraftInvoiceQuantitiesMatchOrders(tx, saleOrderIds, recomputedLines)
           const created = await tx.invoice.create({
             data: {
               name,

@@ -21,7 +21,7 @@ export function FrequentTab({ frequent, onReorder, isEn }: { frequent: FrequentC
           <div>
             <h3 className="font-medium text-sm truncate">{p.name}</h3>
             <p className="text-xs text-gray-400 mt-0.5 truncate">
-              {isEn ? `Last time: ${p.lastQuantity} ${p.uomName || 'unit'}` : `上次 ${p.lastQuantity} ${p.uomName || '个'}`}
+              {isEn ? `Last time: ${p.lastQuantity} ${p.uomName || 'unit'}` : `上次 ${p.lastQuantity} ${p.uomNameZh || p.uomName || '个'}`}
             </p>
           </div>
           <div className="flex items-center justify-between mt-2">

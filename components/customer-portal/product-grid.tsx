@@ -37,6 +37,9 @@ export function ProductGrid({
             ? saleUoms.find((u) => u.uomId === selectedUom[p.id]) ?? saleUoms.find((u) => u.isDefault) ?? saleUoms[0]
             : null
           const effectiveUomName = activeUnit?.uomName ?? p.uomName
+          const effectiveUomNameDisplay = isEn
+            ? effectiveUomName
+            : (activeUnit?.uomNameZh || p.uomNameZh || effectiveUomName)
           const effectivePrice = activeUnit?.price ?? p.customerPrice
           const inCart = cart.find((c) => c.productId === p.id && c.uomName === effectiveUomName)
           const quantityKey = `${p.id}:${activeUnit?.uomId ?? p.uomId ?? 'default'}`
@@ -65,11 +68,19 @@ export function ProductGrid({
                   </div>
                 )}
                 <h3 className="font-medium text-sm">{p.name}</h3>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {p.spec && <span>{p.spec} · </span>}
-                  {!saleUoms && (p.uomName || (isEn ? 'unit' : '个'))}
-                  {p.internalRef && <span> · {p.internalRef}</span>}
-                </p>
+                {p.nameZh && <h3 className="font-medium text-sm">{p.nameZh}</h3>}
+                {(activeUnit?.spec || p.spec) && (
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {isEn ? 'Product Spec: ' : '产品规格：'}{activeUnit?.spec || p.spec}
+                  </p>
+                )}
+                {(p.internalRef || ((!saleUoms || saleUoms.length === 1) && effectiveUomNameDisplay)) && (
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {p.internalRef}
+                    {p.internalRef && (!saleUoms || saleUoms.length === 1) && effectiveUomNameDisplay ? ' · ' : ''}
+                    {(!saleUoms || saleUoms.length === 1) && (effectiveUomNameDisplay || (isEn ? 'unit' : '个'))}
+                  </p>
+                )}
                 {saleUoms && saleUoms.length > 1 && (
                   <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={isEn ? `Choose a size for ${p.name}` : `选择${p.name}的包装规格`}>
                     {saleUoms.map((u) => {
@@ -85,7 +96,7 @@ export function ProductGrid({
                             : 'border-gray-300 bg-white text-gray-800 hover:border-green-700 hover:text-green-800'
                           }`}
                         >
-                          {u.uomName || (isEn ? 'unit' : '个')}
+                          {(isEn ? u.uomName : u.uomNameZh || u.uomName) || (isEn ? 'unit' : '个')}
                         </button>
                       )
                     })}
@@ -156,7 +167,7 @@ export function ProductGrid({
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg border text-base hover:bg-gray-100">+</button>
                     </div>
                     {!inCart && <button type="button" onClick={() => {
-                      addToCart(activeUnit ? { ...p, uomId: activeUnit.uomId, uomName: activeUnit.uomName, customerPrice: activeUnit.price } : p, selectedQuantity)
+                      addToCart(activeUnit ? { ...p, uomId: activeUnit.uomId, uomName: activeUnit.uomName, uomNameZh: activeUnit.uomNameZh, customerPrice: activeUnit.price } : p, selectedQuantity)
                       setQuantityInputs(current => { const next = { ...current }; delete next[quantityKey]; return next })
                     }}
                       className="shrink-0 rounded-lg px-3 py-2 text-xs font-medium text-white transition-colors"

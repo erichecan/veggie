@@ -6,6 +6,8 @@ export interface CartItem {
    *  历史路径查不出来时留空，后端 uomId 不传等价于按基准单位算，不是新 bug */
   uomId?: string | null
   uomName: string | null
+  /** Chinese display label; keep uomName as the stable English/key snapshot. */
+  uomNameZh?: string | null
   price: number
   quantity: number
   /** 百分数（13.5 而非 0.135），购物车按这个口径算税 */

@@ -27,13 +27,14 @@ export const CUSTOMER_PRODUCT_SALE_UOM_INCLUDE = {
     priceMode: true,
     priceDiscountPct: true,
     priceSurcharge: true,
+    spec: true,
     uom: { select: { name: true, nameZh: true } },
   },
 } as const
 
 export type ProductRowWithUom = Prisma.ProductGetPayload<{
   include: {
-    uom: { select: { id: true; name: true } }
+    uom: { select: { id: true; name: true; nameZh: true } }
     saleUoms: typeof CUSTOMER_PRODUCT_SALE_UOM_INCLUDE
   }
 }>
@@ -85,10 +86,12 @@ const NEW_PRODUCT_DAYS = 30
 export interface CustomerProductCard {
   id: string
   name: string
+  nameZh: string | null
   spec: string | null
   images: string[]
   uomId: string | null
   uomName: string | null
+  uomNameZh: string | null
   customerTaxRate: number
   customerPrice: number | null
   priceSource: string | null
@@ -109,7 +112,7 @@ export interface CustomerProductCard {
   originalPrice: number | null
   /** 20261026：商品配了多个可售单位（如 CASE + PACK）时才有值，门户用来渲染单位切换器；
    *  只有 1 个单位（含没配 ProductSaleUom、只按基准单位卖）时为 null，UI 不显示切换器，行为与改造前一致 */
-  saleUoms: Array<{ uomId: string; uomName: string | null; isDefault: boolean; price: number }> | null
+  saleUoms: Array<{ uomId: string; uomName: string | null; uomNameZh: string | null; isDefault: boolean; price: number; spec: string | null }> | null
 }
 
 /**
@@ -171,7 +174,9 @@ export async function buildCustomerProductCards(
     // 镶边口径跟内部下单页 computeLinePrice 一致：命中单位限定价格表规则直接用那个价，
     // 否则按 ProductSaleUom.factor/priceMode 从基准单价换算（见 lib/sale-uom.ts priceOf）
     let saleUomCards: CustomerProductCard['saleUoms'] = null
-    if (p.saleUoms.length > 1) {
+    // 活跃可售单位只剩一个时也要使用它。比如商品基础单位是 CASE，但 CASE 已停用、
+    // 仅 LOOSE 可售；若只在多单位时构建卡片，门户会错误回退到商品基础单位 CASE。
+    if (p.saleUoms.length > 0) {
       const rows: SaleUomRow[] = p.saleUoms.map((s) => ({
         uomId: s.uomId,
         isDefault: s.isDefault,
@@ -183,21 +188,23 @@ export async function buildCustomerProductCards(
       }))
       saleUomCards = p.saleUoms.map((s) => {
         if (s.uomId === baseUomId) {
-          return { uomId: s.uomId, uomName: s.uom.name ?? s.uom.nameZh, isDefault: s.isDefault, price: resolution.price }
+          return { uomId: s.uomId, uomName: s.uom.name, uomNameZh: s.uom.nameZh, isDefault: s.isDefault, price: resolution.price, spec: s.spec }
         }
         const unitResolution = resolveCustomerPrice(productForEngine, customer, allPricelists, 1, undefined, s.uomId)
         const price = unitResolution.matchedUomId ? unitResolution.price : priceOf(rows, s.uomId, unitResolution.price)
-        return { uomId: s.uomId, uomName: s.uom.name ?? s.uom.nameZh, isDefault: s.isDefault, price }
+        return { uomId: s.uomId, uomName: s.uom.name, uomNameZh: s.uom.nameZh, isDefault: s.isDefault, price, spec: s.spec }
       })
     }
 
     return {
       id: p.id,
       name: p.name,
+      nameZh: p.websiteName?.trim() || null,
       spec: lineDescription({ name: p.name, saleDescription: p.saleDescription, spec: p.spec }),
       images: p.images,
       uomId: baseUomId,
       uomName: p.uom?.name ?? null,
+      uomNameZh: p.uom?.nameZh ?? null,
       customerTaxRate: toNumOpt(p.customerTaxRate) ?? 0,
       customerPrice: resolution.price,
       priceSource: resolution.itemDesc,

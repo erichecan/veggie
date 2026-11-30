@@ -21,7 +21,7 @@ function parsePositiveInt(raw: string | null, fallback: number): number {
 }
 
 const PRODUCT_INCLUDE = {
-  uom: { select: { id: true, name: true } as const },
+  uom: { select: { id: true, name: true, nameZh: true } as const },
   saleUoms: CUSTOMER_PRODUCT_SALE_UOM_INCLUDE,
 } as const
 

@@ -190,7 +190,7 @@ export function useCustomerPortal(isEn: boolean, orderDetailPathPrefix: string) 
     }
     setCart((prev) => {
       const next = mergeCartItems(prev, [{
-        productId: p.id, name: p.name, spec: p.spec, uomId: p.uomId ?? undefined, uomName: p.uomName,
+        productId: p.id, name: p.name, spec: p.spec, uomId: p.uomId ?? undefined, uomName: p.uomName, uomNameZh: p.uomNameZh,
         price: p.customerPrice ?? 0, quantity: qty, taxRate: toPercent(p.customerTaxRate),
         imageUrl: p.images?.[0] ?? null, promoLabel: p.promoLabel ?? null, originalPrice: p.originalPrice ?? null,
       }])

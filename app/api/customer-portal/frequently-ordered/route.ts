@@ -67,7 +67,7 @@ export async function GET(req: Request) {
       // 那种 join 会随机丢商品（见本次改动背景）。
       const products = await prisma.product.findMany({
         where: { id: { in: topStats.map((s) => s.productId) }, canBeSold: true, showInPortal: true },
-        include: { uom: { select: { id: true, name: true } }, saleUoms: CUSTOMER_PRODUCT_SALE_UOM_INCLUDE },
+        include: { uom: { select: { id: true, name: true, nameZh: true } }, saleUoms: CUSTOMER_PRODUCT_SALE_UOM_INCLUDE },
       })
       const cards = await buildCustomerProductCards(prisma, customer, products)
       const cardById = new Map(cards.map((c) => [c.id, c]))

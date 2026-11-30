@@ -50,7 +50,7 @@ export function CartPreviewDrawer({
                     <h3 className="min-w-0 flex-1 font-semibold leading-5 text-gray-900">{item.name}</h3>
                     <span className="shrink-0 rounded-lg bg-gray-100 px-2.5 py-1 text-sm font-semibold text-gray-800">×{quantity}</span>
                   </div>
-                  <p className="mt-1 text-sm text-gray-500">{[item.spec, item.uomName].filter(Boolean).join(' · ') || (isEn ? 'Standard unit' : '标准单位')}</p>
+                  <p className="mt-1 text-sm text-gray-500">{[item.spec, (isEn ? item.uomName : item.uomNameZh || item.uomName)].filter(Boolean).join(' · ') || (isEn ? 'Standard unit' : '标准单位')}</p>
                   {item.promoLabel && <span className="mt-1 inline-flex rounded border border-orange-200 px-1.5 py-0.5 text-[11px] font-medium text-orange-700">{item.promoLabel}</span>}
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="font-bold" style={{ color: PRIMARY }}>{eur(item.price)}</span>

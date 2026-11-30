@@ -198,7 +198,7 @@ export default function CustomerCartPage() {
                         </PopoverContent>
                       </Popover>
                     </div>
-                    <p className="mt-1 text-sm text-gray-500">{[item.spec, item.uomName].filter(Boolean).join(' · ') || (isEn ? 'Standard unit' : '标准单位')}</p>
+                    <p className="mt-1 text-sm text-gray-500">{[item.spec, (isEn ? item.uomName : item.uomNameZh || item.uomName)].filter(Boolean).join(' · ') || (isEn ? 'Standard unit' : '标准单位')}</p>
                     {item.promoLabel && <span className="mt-1 inline-flex rounded border border-orange-200 px-1.5 py-0.5 text-[11px] font-medium text-orange-700">{item.promoLabel}</span>}
                     <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className="font-bold" style={{ color: PRIMARY }}>{eur(item.price)}</span>

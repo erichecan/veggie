@@ -85,7 +85,10 @@ export async function POST(
           taxRate: taxRate != null ? Number(taxRate) : undefined,
         }],
         {
-          pricelistId: order.pricelistId, priceType: order.priceType,
+          // null records “inherit the customer's priority chain” on an order.
+          // resolveOrderLines treats explicit null as “disable pricelists”, so
+          // restore undefined at this call boundary to preserve inheritance.
+          pricelistId: order.pricelistId ?? undefined, priceType: order.priceType,
           // 手动改价（台账 X1/X2）：与编辑行同一把闸，否则「改已有行能改、加新行改不了」
           allowManualPrice: userHasPermission(user, 'sales.order.override_price'),
         },

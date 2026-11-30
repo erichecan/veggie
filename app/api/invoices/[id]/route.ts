@@ -3,6 +3,7 @@ import { apiRouteErrorResponse } from '@/lib/api-route-error'
 import { assertInvoiceReturnsResolved, invoiceSourceOrderIds, lockReturnOrders } from '@/lib/return-invoice-guard'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { assertDraftInvoiceQuantitiesMatchOrders } from '@/lib/draft-invoice-quantity'
 import { writeLog, diffChanges } from '@/lib/action-log'
 import { recomputeInvoiceBalance } from '@/lib/finance/invoice-balance'
 import { withAuth } from '@/lib/auth'
@@ -148,6 +149,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         }
         if (editsFinancialContent) {
           await assertInvoiceReturnsResolved(tx, [latest, editedSource], orderIds)
+          await assertDraftInvoiceQuantitiesMatchOrders(tx, orderIds, updateData.lines ?? latest.lines, id)
           const [paymentCount, allocationCount] = await Promise.all([
             tx.payment.count({ where: { invoiceId: id } }),
             tx.creditNoteAllocation.count({ where: { invoiceId: id, kind: 'INVOICE' } }),

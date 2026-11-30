@@ -116,6 +116,9 @@ async function reduceDraftInvoiceLineQuantity(tx: Tx, orderId: string, orderLine
     where: { saleOrderIds: { has: orderId }, status: 'DRAFT' },
     select: { id: true, lines: true },
   })
+  // No draft means the return should reduce the source order line only. The caller
+  // creates the eventual invoice from that reduced line after finalization.
+  if (drafts.length === 0) return
   let remainingAcrossDrafts = reduceQty
   for (const invoice of drafts) {
     const rows = Array.isArray(invoice.lines) ? invoice.lines as Array<Record<string, unknown>> : []
