@@ -18,6 +18,8 @@ export interface ReturnCreditNoteInput {
   sourceOrderId?: string | null
   sourceTripId?: string | null
   sourceInvoiceId?: string | null
+  /** Keep an order-backed credit unlinked when the order has no posted invoice yet. */
+  unbilledOrderCredit?: boolean
   sourceOrderLineId?: string | null
   sourceOrderCode?: string | null
 }
@@ -184,7 +186,7 @@ export async function createDraftCreditNotesForReturns(
 ) {
   const valid = inputs.filter(i => i.quantity > 0 && i.amountExTax > 0.005)
   if (valid.length === 0) return []
-  if (valid.some(input => input.sourceOrderId && !input.sourceInvoiceId)) {
+  if (valid.some(input => input.sourceOrderId && !input.sourceInvoiceId && !input.unbilledOrderCredit)) {
     throw Object.assign(new Error(UNINVOICED_RETURN_CREDIT_ERROR), { status: 409 })
   }
 
@@ -257,6 +259,7 @@ export async function createDraftCreditNotesForReturns(
         totalIncTax: round2(subtotalExTax + totalTax),
         status: 'DRAFT',
         sourceInvoiceId: rows[0].sourceInvoiceId ?? null,
+        unbilledOrderCredit: Boolean(rows[0].unbilledOrderCredit),
         notes: `退换货审核自动生成草稿，待财务核对确认（${rows.length} 项）`,
         createdBy,
         lines: { create: lineData },

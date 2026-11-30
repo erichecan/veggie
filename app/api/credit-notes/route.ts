@@ -57,6 +57,7 @@ export async function GET(req: Request) {
     }) : []
     const recoveredInvoiceByNote = new Map<string, { id: string; name: string }>()
     for (const note of unlinked) {
+      if (note.unbilledOrderCredit) continue
       if (note.lines.some(line => !line.sourceOrderId)) continue
       const matches = candidateInvoices.filter(invoice => invoice.customerId === note.customerId && note.lines.every(line => {
         if (!invoice.saleOrderIds.includes(line.sourceOrderId!)) return false
@@ -148,8 +149,9 @@ export async function POST(req: Request) {
       }
       const safeLines = Array.isArray(lines) ? lines : []
 
-      // Order/return sourced credits must map to one posted invoice. Empty generic
-      // drafts remain possible; an unbilled delivery cannot create a credit note.
+      // If a posted invoice exists, order/return sourced credits must map to one
+      // unique invoice. If the order has not been invoiced, preserve it as an
+      // independent customer credit instead of inventing an invoice link.
       let sourceInvoiceId: string | null = null
       const sourceInvoice = await resolveCreditNoteSourceInvoice(prisma, customerId, safeLines)
       sourceInvoiceId = sourceInvoice?.id ?? null
@@ -210,6 +212,7 @@ export async function POST(req: Request) {
           notes,
           createdBy: user.userId,
           sourceInvoiceId,
+          unbilledOrderCredit: !sourceInvoice && safeLines.some(line => line.sourceOrderId),
           lines: {
             create: lineData,
           },

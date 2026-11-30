@@ -104,7 +104,7 @@ export default function CreditNoteRequestsPage() {
 
   return <main className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
-      <header><h1 className="text-xl font-semibold text-gray-900">{isEn ? 'Credit Note Requests' : 'Credit Note 申请'}</h1><p className="mt-1 text-sm text-gray-500">{isEn ? 'Returned goods: Finance sets the credit amount for invoiced returns. Sales posts scrap after warehouse verification.' : '实物退货：已过账退货由会计定额开具贷记单。仓库核实后，销售处理报废。'}</p></header>
+      <header><h1 className="text-xl font-semibold text-gray-900">{isEn ? 'Credit Note Requests' : 'Credit Note 申请'}</h1><p className="mt-1 text-sm text-gray-500">{isEn ? 'Finance confirms approved credits. Credits for posted invoices link to that invoice; credits approved before invoicing remain available on the customer account. Sales records scrap after warehouse verification.' : '会计确认已批准的贷记。已有已过账发票的贷记会关联该发票；开票前批准的贷记作为客户账户信用额保留。仓库核实后，由销售记录报损。'}</p></header>
 
       {(canRequest || canReview) && <section className="rounded-lg border bg-white p-4 space-y-4">
         <h2 className="font-medium">{isEn ? 'Order adjustments' : '销售申请与历史单客诉贷记'}</h2>

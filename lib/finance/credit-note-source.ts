@@ -10,8 +10,15 @@ export interface CreditNoteSourceLine {
   productId: string
 }
 
+/** Legacy batch-return flow intentionally accepts only returns from posted invoices. */
 export const UNINVOICED_RETURN_CREDIT_ERROR =
-  '原订单商品尚无已过账发票，不能生成或确认 Credit Note。若为当日退货，请完成退货审核并按最终实送数量开票；只有已过账发票中的退货才可生成关联原发票的 Credit Note。'
+  '此历史退货批量开具贷记单的流程要求原订单商品已有已过账发票；当日未开票退货请通过退货审核流程处理。'
+export const UNLINKED_ORDER_CREDIT_ERROR =
+  '有订单来源的贷记单尚未关联已过账发票，也未登记为客户信用额；请核对来源或重新走贷记申请流程。'
+
+export function hasCreditNoteOrderSource(lines: CreditNoteSourceLine[]): boolean {
+  return lines.some(line => line.sourceOrderId || line.sourceReturnId)
+}
 
 /** Resolve one posted invoice containing every source order line in a credit note. */
 export async function resolveCreditNoteSourceInvoice(
@@ -30,9 +37,10 @@ export async function resolveCreditNoteSourceInvoice(
     where: { customerId, saleOrderIds: { hasSome: orderIds }, status: { in: ['POSTED', 'PAID'] } },
     select: { id: true, saleOrderIds: true, lines: true },
   })
-  if (!invoices.length) {
-    throw Object.assign(new Error(UNINVOICED_RETURN_CREDIT_ERROR), { status: 409 })
-  }
+  // No posted invoice means this is an order-backed customer credit, not an
+  // invoice correction. Callers persist that distinction on the CreditNote so
+  // confirmation will not attach it to an invoice posted at a later date.
+  if (!invoices.length) return null
 
   const matching = invoices.filter(invoice => orderIds.every(orderId => invoice.saleOrderIds.includes(orderId))
     && lines.every(line => {

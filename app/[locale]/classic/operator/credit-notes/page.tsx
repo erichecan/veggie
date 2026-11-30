@@ -50,6 +50,7 @@ interface CreditNote {
   lines: CreditNoteLine[]
   createdAt: string
   sourceInvoice?: { id: string; name: string } | null
+  unbilledOrderCredit?: boolean
 }
 
 interface TripForGen {
@@ -260,7 +261,7 @@ export default function CreditNotesPage() {
                 <tr key={cn.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => openDetail(cn)}>
                   <td className="px-4 py-3 font-mono text-xs text-gray-700">{cn.name}</td>
                   <td className="px-4 py-3 text-gray-800">{cn.customerName}</td>
-                  <td className="px-4 py-3 text-xs">{cn.sourceInvoice ? <a className="font-mono text-[#714B67] hover:underline" href={`${prefix}/classic/finance/invoices/${cn.sourceInvoice.id}`} onClick={e => e.stopPropagation()}>{cn.sourceInvoice.name}</a> : '—'}</td>
+                  <td className="px-4 py-3 text-xs">{cn.sourceInvoice ? <a className="font-mono text-[#714B67] hover:underline" href={`${prefix}/classic/finance/invoices/${cn.sourceInvoice.id}`} onClick={e => e.stopPropagation()}>{cn.sourceInvoice.name}</a> : cn.unbilledOrderCredit ? (isEn ? 'Customer credit' : '客户信用额') : '—'}</td>
                   <td className="px-4 py-3 text-center">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLOR[cn.status]}`}>
                       {STATUS_LABEL[cn.status]}

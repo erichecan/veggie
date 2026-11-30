@@ -109,7 +109,7 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
       toast.success(outcome === 'INSPECTION' && decision === 'approve' ? (isEn ? 'Inspection pending' : '已标记待质检') : decision === 'approve'
         ? (result.creditNoteRequests?.length
           ? (isEn ? `Approved · sent to Finance ${result.creditNoteRequests.map(cn => cn.name).join(', ')}` : `已批准退货，申请 ${result.creditNoteRequests.map(cn => cn.name).join(', ')} 已提交会计审核`)
-          : (isEn ? 'Return approved · no credit note is created for un-invoiced delivery' : '已提交会计确认'))
+          : (isEn ? 'Return approved · no Finance credit request was created' : '退货已批准；本次未生成会计贷记申请'))
         : (isEn ? 'Return rejected' : '已拒绝'))
       onSaved()
       onClose()

@@ -2027,7 +2027,7 @@ model Statement {
   @@index([periodStart])
 }
 
-/// 贷记单 / Credit Note（P0-3：退货退款凭证，支持跨单合并）
+/// 贷记单 / Credit Note（支持原发票贷记及未开票订单的客户信用额）
 model CreditNote {
   id            String                 @id @default(cuid())
   name          String                 @unique
@@ -2049,6 +2049,9 @@ model CreditNote {
   /// 来源发票；已开票订单产生的贷记单必须关联，以便追溯原始应收。
   sourceInvoiceId String?
   sourceInvoice   Invoice? @relation("InvoiceCreditNotes", fields: [sourceInvoiceId], references: [id], onDelete: Restrict)
+  /// Order-backed customer credit intentionally created before an invoice was posted.
+  /// Keep it as an unapplied customer credit; never auto-link it to a later invoice.
+  unbilledOrderCredit Boolean @default(false)
 
   @@index([customerId])
   @@index([sourceInvoiceId])

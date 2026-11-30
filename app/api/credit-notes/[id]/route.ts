@@ -8,7 +8,7 @@ import { serializeApi } from '@/lib/api-serializer'
 import { postCreditNoteToJournal, postJournalEntry } from '@/lib/accounting'
 import { toNum, round2 } from '@/lib/decimal-helpers'
 import { suggestInvoicesForCreditNote } from '@/lib/finance/credit-note-allocation'
-import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
+import { hasCreditNoteOrderSource, resolveCreditNoteSourceInvoice, UNLINKED_ORDER_CREDIT_ERROR } from '@/lib/finance/credit-note-source'
 import { returnError } from '@/lib/return-invoice-guard'
 
 /**
@@ -37,7 +37,7 @@ export async function GET(
     const sourceOrderIds = [...new Set(cn.lines.map(line => line.sourceOrderId).filter((orderId): orderId is string => Boolean(orderId)))]
     const [orders, candidateInvoices] = await Promise.all([
       sourceOrderIds.length ? prisma.order.findMany({ where: { id: { in: sourceOrderIds } }, select: { id: true, code: true } }) : [],
-      !cn.sourceInvoiceId && sourceOrderIds.length && cn.lines.every(line => line.sourceOrderId)
+      !cn.sourceInvoiceId && !cn.unbilledOrderCredit && sourceOrderIds.length && cn.lines.every(line => line.sourceOrderId)
         ? prisma.invoice.findMany({ where: { customerId: cn.customerId, saleOrderIds: { hasSome: sourceOrderIds }, status: { in: ['POSTED', 'PAID'] } }, select: { id: true, name: true, saleOrderIds: true, lines: true } })
         : [],
     ])
@@ -200,7 +200,10 @@ export async function PUT(
           include: { lines: { orderBy: { sequence: 'asc' } } },
         })
         if (willConfirm) {
-          const sourceInvoice = await resolveCreditNoteSourceInvoice(tx, u.customerId, u.lines)
+          const sourceInvoice = u.unbilledOrderCredit ? null : await resolveCreditNoteSourceInvoice(tx, u.customerId, u.lines)
+          if (hasCreditNoteOrderSource(u.lines) && !sourceInvoice && !u.unbilledOrderCredit) {
+            returnError(UNLINKED_ORDER_CREDIT_ERROR)
+          }
           if (u.sourceInvoiceId && u.sourceInvoiceId !== sourceInvoice?.id) {
             returnError('贷记单来源发票与订单商品不一致，不能确认')
           }

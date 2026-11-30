@@ -40,6 +40,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           const finalized = await finalizeOrderReturn(tx, sourceReturn.id, user, { unitPrice: toNum(approvedLines[0].unitPrice), taxRate: toNum(approvedLines[0].taxRate), creditAmountExTax: body.creditAmountExTax })
           if (!red && finalized.creditNotes.length && Math.abs(finalized.creditNotes.reduce((sum, note) => sum + toNum(note.totalIncTax), 0) - toNum(request.totalIncTax)) > 0.01) returnError('贷记金额与销售批准金额不一致，本次确认已回滚')
           const updated = await tx.creditNoteRequest.update({ where: { id }, data: { status: 'APPROVED', reviewedById: user.userId, reviewedByName: user.name, reviewedAt: new Date(), reviewNote: body.reviewNote?.trim() || null, creditNoteId: finalized.creditNote?.id ?? null, ...(red ? { totalIncTax: round2(finalized.creditNotes.reduce((sum, note) => sum + toNum(note.totalIncTax), 0)) } : {}) } })
+          // Invoice creation is deferred while this request is pending. Approve
+          // it first so the original delivered quantity can now be invoiced.
           if (!red) await maybeInvoiceAfterReturn(tx, sourceReturn.orderId)
           return { request: updated, creditNote: finalized.creditNote, creditNotes: finalized.creditNotes }
         }
@@ -74,7 +76,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
             name, customerId: request.customerId, customerName: request.customerName,
             creditDate: request.requestDate, currency: 'EUR', subtotalExTax, totalTax,
             totalIncTax: round2(subtotalExTax + totalTax), status: 'DRAFT',
-            sourceInvoiceId, createdBy: user.userId,
+            sourceInvoiceId, unbilledOrderCredit: !sourceInvoice, createdBy: user.userId,
             notes: `销售申请 ${request.name}：${request.reason}`,
             lines: { create: lines.map((line, sequence) => ({
               productId: line.productId, productName: line.productName, quantity: line.quantity,
