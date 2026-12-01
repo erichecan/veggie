@@ -10,7 +10,7 @@
  */
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { recomputeInvoiceBalance } from './invoice-balance'
-import { postCreditNoteRefundToJournal, postCreditNoteToJournal } from '@/lib/accounting'
+import { postCreditNoteRefundToJournal, postCreditNoteToJournal, postJournalEntry, postPrepaymentApplicationToJournal } from '@/lib/accounting'
 
 const EPS = 0.005
 
@@ -36,7 +36,7 @@ async function lockCreditNote(db: Db, creditNoteId: string) {
   await db.$queryRaw`SELECT id FROM "CreditNote" WHERE id = ${creditNoteId} FOR UPDATE`
   const cn = await db.creditNote.findUnique({
     where: { id: creditNoteId },
-    select: { id: true, name: true, status: true, customerId: true, totalIncTax: true, subtotalExTax: true, totalTax: true },
+    select: { id: true, name: true, status: true, customerId: true, totalIncTax: true, subtotalExTax: true, totalTax: true, unbilledOrderCredit: true },
   })
   if (!cn) throw Object.assign(new Error('贷记单不存在'), { status: 404 })
   const allocs = await db.creditNoteAllocation.findMany({ where: { creditNoteId }, select: { amount: true } })
@@ -80,6 +80,23 @@ export async function allocateCreditNoteToInvoice(
   if (amount > due + EPS) {
     throw Object.assign(new Error(`抵扣超额：发票 ${invoice.name} 未付 €${due.toFixed(2)}，本次 €${amount.toFixed(2)}`), { status: 400 })
   }
+  let fundingPayment = null
+  if (cn.unbilledOrderCredit) {
+    const funding = await db.payment.findMany({
+      where: { creditNoteId: cn.id, source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } },
+      select: { id: true, source: true, amount: true },
+    })
+    const available = round2(funding.reduce((sum: number, row: { source: string; amount: unknown }) => sum + (row.source === 'CREDIT_NOTE_RECEIVED' ? toNum(row.amount) : -toNum(row.amount)), 0))
+    if (amount > available + EPS) {
+      throw Object.assign(new Error(`这张退货客户信用额已收款 €${available.toFixed(2)}，不足以抵扣 €${amount.toFixed(2)}`), { status: 409 })
+    }
+    fundingPayment = await db.payment.create({ data: {
+      customerId: cn.customerId, creditNoteId: cn.id,
+      amount, method: 'other', source: 'CREDIT_NOTE_APPLIED',
+      note: `Customer credit ${cn.name} applied to ${invoice.name}`,
+      createdBy: params.actor.name ?? params.actor.email ?? params.actor.userId,
+    } })
+  }
   const allocation = await db.creditNoteAllocation.create({
     data: {
       creditNoteId: cn.id, kind: 'INVOICE', invoiceId: invoice.id, amount,
@@ -90,11 +107,13 @@ export async function allocateCreditNoteToInvoice(
   const remainingAfter = await syncCreditNoteStatus(db, cn.id)
   // 确认贷记单时通常已生成凭证。抵扣只是同一客户应收子账的核销，不能再记一笔金额凭证。
   // 对历史上缺少确认凭证的贷记单，在首次抵扣时补建一次，确保账务有凭证可追溯。
-  let journalEntry = await db.journalEntry.findFirst({
+  let journalEntry = fundingPayment ? await postPrepaymentApplicationToJournal(db, {
+    id: fundingPayment.id, invoiceName: invoice.name, customerId: cn.customerId, amount,
+  }, params.actor.userId) : await db.journalEntry.findFirst({
     where: { sourceType: 'credit_note', sourceId: cn.id, status: 'POSTED' },
     select: { id: true, name: true },
   })
-  if (!journalEntry) {
+  if (!fundingPayment && !cn.unbilledOrderCredit && !journalEntry) {
     journalEntry = await postCreditNoteToJournal(db, {
       id: cn.id,
       name: cn.name,
@@ -104,6 +123,7 @@ export async function allocateCreditNoteToInvoice(
       totalIncTax: cn.totalIncTax,
     }, params.actor.userId)
   }
+  if (fundingPayment && !journalEntry) throw Object.assign(new Error('客户信用额冲抵凭证未生成'), { status: 503 })
   return { allocation, invoice: invoiceAfter, remaining: remainingAfter, creditNoteName: cn.name, invoiceName: invoice.name, journalEntry }
 }
 
@@ -166,8 +186,26 @@ export async function reverseCreditNoteAllocation(
     )
   }
   const invoice = orig.invoiceId ? await recomputeInvoiceBalance(db, orig.invoiceId) : null
+  let creditFundingReversal = null
+  if (cn.unbilledOrderCredit && orig.kind === 'INVOICE') {
+    const applied = await db.payment.create({ data: {
+      customerId: cn.customerId, creditNoteId: cn.id, amount: amount,
+      method: 'other', source: 'CREDIT_NOTE_APPLIED',
+      note: `Reverse credit note allocation ${orig.id}`,
+      createdBy: params.actor.name ?? params.actor.email ?? params.actor.userId,
+    } })
+    creditFundingReversal = await postJournalEntry(db, {
+      narration: `Reverse customer credit applied for ${cn.name}`,
+      sourceType: 'payment', sourceId: applied.id,
+      lines: [
+        { code: '1100', debit: -amount, description: `Reverse AR settle - ${cn.name}`, partnerId: cn.customerId },
+        { code: '2300', credit: -amount, description: `Restore customer credit - ${cn.name}`, partnerId: cn.customerId },
+      ],
+    }, params.actor.userId)
+    if (!creditFundingReversal) throw Object.assign(new Error('客户信用额抵扣冲正凭证未生成'), { status: 503 })
+  }
   const remaining = await syncCreditNoteStatus(db, orig.creditNoteId)
-  return { reversal, invoice, journalEntry, remaining, creditNoteName: cn.name }
+  return { reversal, invoice, journalEntry: creditFundingReversal ?? journalEntry, remaining, creditNoteName: cn.name }
 }
 
 /**

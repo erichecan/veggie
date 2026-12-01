@@ -192,6 +192,10 @@ export async function PUT(
         if (Math.abs(toNum(used._sum.amount ?? 0)) > 0.005) {
           return NextResponse.json({ error: '这张贷记单已经抵扣过发票或退过款，请先撤销那些记录再作废' }, { status: 400 })
         }
+        if (existing.unbilledOrderCredit) {
+          const funded = await prisma.payment.aggregate({ where: { creditNoteId: id, source: 'CREDIT_NOTE_RECEIVED' }, _sum: { amount: true } })
+          if (toNum(funded._sum.amount ?? 0) > 0.005) return NextResponse.json({ error: '这张客户信用额已经有对应收款，不能直接作废；请先冲正收款' }, { status: 409 })
+        }
       }
       const updated = await prisma.$transaction(async (tx) => {
         let u = await tx.creditNote.update({
@@ -213,13 +217,13 @@ export async function PUT(
               include: { lines: { orderBy: { sequence: 'asc' } } },
             })
           }
-          await postCreditNoteToJournal(
+          if (!u.unbilledOrderCredit) await postCreditNoteToJournal(
             tx as never,
             { id: u.id, name: u.name, customerId: u.customerId, subtotalExTax: u.subtotalExTax, totalTax: u.totalTax, totalIncTax: u.totalIncTax },
             user.userId,
           )
         }
-        if (willVoidConfirmed) {
+        if (willVoidConfirmed && !u.unbilledOrderCredit) {
           const sub = toNum(u.subtotalExTax), tax = toNum(u.totalTax), total = toNum(u.totalIncTax)
           await postJournalEntry(tx, {
             narration: `Credit Note ${u.name} cancelled`,

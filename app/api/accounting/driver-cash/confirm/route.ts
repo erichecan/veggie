@@ -53,26 +53,8 @@ export async function POST(req: Request) {
         const drafts = await prisma.invoice.findMany({ where: { saleOrderIds: { hasSome: report.orderIds }, status: 'DRAFT' }, select: { name: true } })
         if (drafts.length) return NextResponse.json({ error: `司机报告有实收，但关联发票仍是草稿（${drafts.map(row => row.name).join('、')}）。请先核对并过账发票，再确认收款，避免收款无法分配。` }, { status: 409 })
 
-        // The posting routine deliberately leaves money unmatched when no posted AR exists.
-        // Do not lock the day confirmation in that case; an accountant must resolve the
-        // prepayment/overpayment explicitly first.
-        const customerCollections = new Map<string, { name: string; amount: number; orderIds: string[] }>()
-        for (const collection of report.collections) {
-          const current = customerCollections.get(collection.restaurantId) ?? { name: collection.restaurantName, amount: 0, orderIds: [] as string[] }
-          current.amount = round2(current.amount + collection.amount)
-          current.orderIds = [...new Set([...current.orderIds, ...collection.orderIds])]
-          customerCollections.set(collection.restaurantId, current)
-        }
-        for (const [customerId, collection] of customerCollections) {
-          const currentIds = await prisma.invoice.findMany({ where: { saleOrderIds: { hasSome: collection.orderIds }, customerId, status: 'POSTED', amountDue: { gt: 0 } }, select: { id: true } })
-          const currentIdSet = new Set(currentIds.map(row => row.id))
-          const [current, history] = await Promise.all([
-            prisma.invoice.aggregate({ where: { id: { in: [...currentIdSet] } }, _sum: { amountDue: true } }),
-            prisma.invoice.aggregate({ where: { customerId, status: 'POSTED', amountDue: { gt: 0 }, id: { notIn: [...currentIdSet] } }, _sum: { amountDue: true } }),
-          ])
-          const available = Number(current._sum.amountDue ?? 0) + Number(history._sum.amountDue ?? 0)
-          if (collection.amount > available + 0.005) return NextResponse.json({ error: `${collection.name} 报告实收 €${collection.amount.toFixed(2)}，超过当前可核销发票余额 €${available.toFixed(2)}。请先处理预收/超收，再确认司机交账。` }, { status: 409 })
-        }
+        // Any excess is posted to customer credit/prepayment liability by
+        // postCollections, rather than blocking confirmation or losing the cash.
       }
 
       const actorName = user.name ?? user.email ?? user.userId

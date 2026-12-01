@@ -3,7 +3,7 @@ import type { Prisma } from '@/lib/generated/prisma/client'
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { nextSequenceName } from '@/lib/sequence-number'
 import { syncOrderGoodsReturnStatus } from '@/lib/returns-engine'
-import { createDraftCreditNotesForReturns } from '@/lib/finance/return-credit-note'
+import { applyUnbilledReturnQuantity, createDraftCreditNotesForReturns } from '@/lib/finance/return-credit-note'
 import { postCreditNoteToJournal } from '@/lib/accounting'
 import { disposeQuarantinedReturn, receivedReturnQuantity, reverseDuplicateReturnIntake } from '@/lib/return-quarantine'
 import { SCRAP_REASONS } from '@/lib/scrap-reasons'
@@ -123,11 +123,16 @@ export async function confirmReturnCredit(tx: Tx, id: string, userId: string) {
   const note = await tx.creditNote.update({ where: { id }, data: {
     status: 'CONFIRMED', ...(sourceInvoice && !existing.sourceInvoiceId ? { sourceInvoiceId: sourceInvoice.id } : {}),
   } })
-  const codes = ['1100', '4000', ...(toNum(note.totalTax) > 0 ? ['2200'] : [])]
-  const accountCount = await tx.account.count({ where: { code: { in: codes } } })
-  if (accountCount !== codes.length) returnError('会计科目未配置完整，未开具贷记单')
-  const journal = await postCreditNoteToJournal(tx as never, note, userId)
-  if (!journal) returnError('未生成贷记凭证，贷记单未生效')
+  // An unbilled return's credit note documents customer funds held on account.
+  // The receipt is credited to customer prepayment when driver settlement is posted;
+  // posting a revenue credit here would reduce revenue a second time after net invoicing.
+  if (!note.unbilledOrderCredit) {
+    const codes = ['1100', '4000', ...(toNum(note.totalTax) > 0 ? ['2200'] : [])]
+    const accountCount = await tx.account.count({ where: { code: { in: codes } } })
+    if (accountCount !== codes.length) returnError('会计科目未配置完整，未开具贷记单')
+    const journal = await postCreditNoteToJournal(tx as never, note, userId)
+    if (!journal) returnError('未生成贷记凭证，贷记单未生效')
+  }
 }
 
 /** Caller holds the order and credit request locks. */
@@ -181,10 +186,14 @@ export async function finalizeOrderReturn(tx: Tx, id: string, actor: Actor, appr
   }
   // Posted invoices without exact source lines must be reconciled, never silently under-credit.
   if (invoices.length && remaining > 0.0005) returnError('已过账发票缺少足够的原订单行可贷记数量，请会计核对发票来源；未开具贷记单')
-  // An unbilled return keeps the original sale quantity and creates a separate
-  // customer credit. The later invoice can remain at the original quantity;
-  // the credit is applied or refunded through the normal credit allocation flow.
+  // Before invoice posting, the returned quantity is removed from net delivered
+  // sales so the draft invoice is for the net quantity. The return credit note
+  // records the cash already received for those goods as customer credit.
   if (!red) {
+    await applyUnbilledReturnQuantity(tx, {
+      orderId: ret.orderId, orderLineId: line.id,
+      productId: ret.productId, quantity,
+    })
     const creditAmountExTax = round2(amount ?? quantity * approvedPricing.unitPrice)
     const created = await createDraftCreditNotesForReturns(tx, [{
       sourceReturnId: `ORDER_RETURN:${id}`, customerId: ret.order.restaurantId,

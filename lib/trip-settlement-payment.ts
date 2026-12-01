@@ -21,6 +21,8 @@
 import { recomputeInvoiceBalance } from './finance/invoice-balance'
 import { postPaymentToJournal } from './accounting'
 import { paymentJournalByMethod } from './finance/payment-journals'
+import { recordPrepaymentReceived } from './prepayments'
+import { toNum } from './decimal-helpers'
 
 export interface InvoiceForAllocation {
   id: string
@@ -64,6 +66,9 @@ export interface AllocationResult {
   payments: PaymentPlanItem[]
   /** 无法入账的部分，需要财务人工处理 */
   unallocated: Array<{
+    restaurantId: string
+    orderIds: string[]
+    method: 'cash' | 'transfer'
     restaurantName: string
     amount: number
     reason: string
@@ -205,6 +210,9 @@ export function allocateCollections(
     // ── 第三步：还有剩 → 那才真的是预付或录错，交给财务判断 ─────────────────
     if (remaining > 0) {
       unallocated.push({
+        restaurantId: stop.restaurantId,
+        orderIds: stop.orderIds,
+        method: stop.method ?? 'cash',
         restaurantName: stop.restaurantName,
         amount: remaining,
         reason: reasonFor(candidates.length, posted.length, draft, !!historicalByCustomer),
@@ -336,8 +344,45 @@ export async function postCollections(
     historicalByCustomer.set(inv.customerId, [...(historicalByCustomer.get(inv.customerId) ?? []), inv])
   }
 
+  // Reserve the overpayment attributable to an approved return before the
+  // general historical-debt allocator can consume it.
+  const reservedCredits: StopCollection[] = []
+  const allocationStops: StopCollection[] = []
+  for (const stop of stops) {
+    let reserve = 0
+    const orderInvoiceIds = [...new Set(stop.orderIds.flatMap(id => orderToInvoices.get(id) ?? []))]
+    const currentDue = invoiceRows
+      .filter((row: any) => orderInvoiceIds.includes(row.id) && row.status === 'POSTED')
+      .reduce((sum: number, row: any) => sum + toNum(row.amountDue), 0)
+    let excessAfterCurrent = Math.max(0, Math.round((stop.amount - currentDue) * 100) / 100)
+    if (excessAfterCurrent > 0) {
+      const notes = await prisma.creditNote.findMany({
+        where: {
+          customerId: stop.restaurantId, unbilledOrderCredit: true,
+          status: { in: ['CONFIRMED', 'SETTLED'] },
+          lines: { some: { sourceOrderId: { in: stop.orderIds } } },
+        },
+        include: { allocations: { select: { amount: true } }, payments: { select: { source: true, amount: true } } },
+        orderBy: { createdAt: 'asc' },
+      })
+      for (const cn of notes) {
+        const funded = cn.payments.reduce((sum: number, p: { source: string; amount: unknown }) => sum + (p.source === 'CREDIT_NOTE_RECEIVED' ? toNum(p.amount) : p.source === 'CREDIT_NOTE_APPLIED' ? -toNum(p.amount) : 0), 0)
+        const used = cn.allocations.reduce((sum: number, a: { amount: unknown }) => sum + toNum(a.amount), 0)
+        const available = Math.max(0, Math.round((toNum(cn.totalIncTax) - used - funded) * 100) / 100)
+        const take = Math.min(excessAfterCurrent, available)
+        reserve = Math.round((reserve + take) * 100) / 100
+        excessAfterCurrent = Math.round((excessAfterCurrent - take) * 100) / 100
+        if (excessAfterCurrent <= 0.005) break
+      }
+    }
+    if (reserve > 0) {
+      reservedCredits.push({ ...stop, amount: reserve })
+      allocationStops.push({ ...stop, amount: Math.round((stop.amount - reserve) * 100) / 100 })
+    } else allocationStops.push(stop)
+  }
+
   const plan = allocateCollections(
-    stops,
+    allocationStops,
     invoiceRows.map(toAlloc),
     orderToInvoices,
     historicalByCustomer,
@@ -382,11 +427,65 @@ export async function postCollections(
       )
   }
 
+  // Receipts above posted AR are real funds. Link them to matching unbilled
+  // return credits where possible; keep any remaining overpayment as prepayment.
+  for (const extra of [...reservedCredits, ...plan.unallocated]) {
+    const customerId = extra.restaurantId
+    if (!customerId || extra.amount <= 0) continue
+    const candidates = await prisma.creditNote.findMany({
+      where: {
+        customerId, unbilledOrderCredit: true, status: { in: ['CONFIRMED', 'SETTLED'] },
+        lines: { some: { sourceOrderId: { in: extra.orderIds } } },
+      },
+      include: { allocations: { select: { amount: true } }, payments: { select: { source: true, amount: true } } },
+      orderBy: { createdAt: 'asc' },
+    })
+    let remaining = extra.amount
+    for (const cn of candidates) {
+      const funded = cn.payments.reduce((sum: number, p: { source: string; amount: unknown }) => sum + (p.source === 'CREDIT_NOTE_RECEIVED' ? toNum(p.amount) : p.source === 'CREDIT_NOTE_APPLIED' ? -toNum(p.amount) : 0), 0)
+      const used = cn.allocations.reduce((sum: number, a: { amount: unknown }) => sum + toNum(a.amount), 0)
+      const available = Math.max(0, Math.round((toNum(cn.totalIncTax) - used - funded) * 100) / 100)
+      const fund = Math.min(remaining, available)
+      if (fund <= 0) continue
+      const method = extra.method ?? 'cash'
+      const config = paymentJournalByMethod(method)
+      const journal = config ? await prisma.paymentJournal.findUnique({ where: { code: config.code }, select: { id: true } }) : null
+      const receipt = await prisma.payment.create({ data: {
+        customerId, creditNoteId: cn.id, amount: fund, method,
+        paymentJournalId: journal?.id ?? null, source: 'CREDIT_NOTE_RECEIVED',
+        note: `司机收款 · ${extra.restaurantName} · ${cn.name} · ${marker}`, createdBy: actorName,
+      } })
+      const entry = await postPaymentToJournal(prisma, {
+        id: receipt.id, invoiceName: `Customer credit ${cn.name}`, customerId,
+        amount: fund, paymentJournalId: journal?.id ?? null, method,
+      }, actorUserId ?? 'system', { creditAccountCode: '2300', narration: `Customer credit received for ${cn.name}` })
+      if (!entry) throw new Error(`客户信用额 ${cn.name} 收款凭证未生成`)
+      paymentIds.push(receipt.id)
+      remaining = Math.round((remaining - fund) * 100) / 100
+      if (remaining <= 0.005) break
+    }
+    if (remaining > 0.005) {
+      const method = extra.method ?? 'cash'
+      const config = paymentJournalByMethod(method)
+      const journal = config ? await prisma.paymentJournal.findUnique({ where: { code: config.code }, select: { id: true } }) : null
+      const prepayment = await recordPrepaymentReceived(prisma, {
+        customerId, amount: remaining, method, paymentJournalId: journal?.id ?? null,
+        note: `司机超收预付款 · ${extra.restaurantName} · ${marker}`,
+        actor: { userId: actorUserId ?? 'system', name: actorName },
+      })
+      if (!prepayment.journalEntry) throw new Error('司机超收预付款凭证未生成')
+      paymentIds.push(prepayment.payment.id)
+    }
+  }
+
   return {
-    created: plan.payments.length,
-    totalAllocated: plan.totalAllocated,
+    created: paymentIds.length,
+    totalAllocated: round2(
+      plan.totalAllocated + plan.unallocated.reduce((sum, row) => sum + row.amount, 0)
+      + reservedCredits.reduce((sum, row) => sum + row.amount, 0),
+    ),
     skippedAsDuplicate: false,
-    unallocated: plan.unallocated,
+    unallocated: [],
     invoicesPaidOff: paidOff,
     historicalDebtRecovered: plan.historicalDebtRecovered,
     historicalDebtInvoices,

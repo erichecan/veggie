@@ -3,6 +3,7 @@ import { Prisma } from '@/lib/generated/prisma/client'
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { nextSequenceName } from '@/lib/sequence-number'
 import { UNINVOICED_RETURN_CREDIT_ERROR } from '@/lib/finance/credit-note-source'
+import { applyReturnOrderLineReduction } from '@/lib/returns-engine'
 
 export interface ReturnCreditNoteInput {
   sourceReturnId: string
@@ -133,6 +134,18 @@ export async function reduceDraftInvoiceForReturn(
     await recomputeInvoiceBalance(tx, invoice.id)
   }
   return results
+}
+
+/** Same-day returns reduce net sold/delivered quantity and any invoice draft. */
+export async function applyUnbilledReturnQuantity(
+  tx: Prisma.TransactionClient,
+  input: { orderId: string; orderLineId: string; productId: string; quantity: number },
+) {
+  await applyReturnOrderLineReduction(tx, [{
+    orderId: input.orderId, orderLineId: input.orderLineId,
+    productId: input.productId, reduceQty: input.quantity,
+  }])
+  await reduceDraftInvoiceForReturn(tx, input)
 }
 
 /** Create a Sales-review request for an invoiced return; Finance creates the CN after review. */
