@@ -43,6 +43,59 @@ export interface RepricePatch {
   preGiftPrice: null
 }
 
+export interface QuantityPriceLine {
+  uomId?: string | null
+  unitPrice: number
+  orderedQty: number | string
+  priceSourceType?: string | null
+  priceSourceDetail?: string | null
+  priceSourceDate?: string | null
+  isGift?: boolean | null
+}
+
+export interface QuantityPricePatch {
+  unitPrice: number
+  subtotal: number
+  priceSourceType: string
+  priceSourceDetail: string | null
+  priceSourceDate: string | null
+}
+
+/**
+ * 数量变化后重新应用数量阶梯价格。新商品行初始以 qty=1 询价，之后如果数量升到
+ * 价格表 minQty 档位，不能继续留着初始牌价；手动价与赠品则保持各自既有语义。
+ */
+export function repriceLineForQuantity(params: {
+  line: QuantityPriceLine
+  quantity: number
+  product: Parameters<typeof resolveCustomerPrice>[0]
+  effectiveCustomer: Customer | null
+  pricelists: OdooPricelist[]
+  saleUoms: SaleUomRow[]
+}): QuantityPricePatch | null {
+  const { line, quantity, product, effectiveCustomer, pricelists, saleUoms } = params
+  if (!effectiveCustomer || line.isGift || line.priceSourceType == null || !Number.isFinite(quantity) || quantity <= 0) return null
+  if (line.priceSourceType.toUpperCase() === 'MANUAL') return null
+
+  // 最近成交价本身不随数量变化；将现价作为 lastPrice 输入，让更高优先级的价格表
+  // 阶梯仍能在数量变化后抢先命中。其单位已经是本行单位，禁止再次换算。
+  const previousWasLast = line.priceSourceType.toUpperCase() === 'LAST'
+  const lastPrice = previousWasLast ? Number(line.unitPrice) : undefined
+  const resolution = resolveCustomerPrice(
+    product, effectiveCustomer, pricelists, quantity, lastPrice, line.uomId ?? undefined, previousWasLast,
+  )
+  const unitPrice = resolution.matchedUomId === line.uomId
+    ? resolution.price
+    : priceOf(saleUoms, line.uomId, resolution.price)
+  return {
+    unitPrice,
+    subtotal: round2(unitPrice * quantity),
+    priceSourceType: resolution.sourceType.toUpperCase(),
+    priceSourceDetail: resolution.sourceType === 'pricelist' ? resolution.pricelistName : null,
+    priceSourceDate: resolution.sourceType === 'last' ? (line.priceSourceDate ?? null) : null,
+  }
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100
 }

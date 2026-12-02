@@ -28,7 +28,7 @@ import { lineDescription } from '@/lib/order-line-description'
 import { newDraftLineId, isDraftLineId, toSubmittableLines } from '@/lib/order-line-draft'
 import { applyGiftToggle, stripGiftSnapshot, type GiftPriceSnapshot } from '@/lib/order-line-gift'
 import CustomerPickerInline from '@/components/orders/customer-picker-inline'
-import { overrideCustomerPricing, repriceLinesForCustomer } from '@/lib/order-customer-switch'
+import { overrideCustomerPricing, repriceLineForQuantity, repriceLinesForCustomer } from '@/lib/order-customer-switch'
 import { DatePicker } from '@/components/ui/date-picker'
 import { SearchableDropdown } from '@/components/shared/searchable-dropdown'
 import { userPickerOptions, type PickerUser } from '@/lib/user-picker'
@@ -237,10 +237,34 @@ export default function QuotationDetailPage() {
     enabled: editing,
     data: { editLines, internalNote, externalNote, deliveryDate, deliveryBatch, driverSlotId, pricelistId, priceType, paymentTerm, salesUserId, restaurantId },
   })
-  function restoreDraft() {
+  async function restoreDraft() {
     const d = draft.restore()
     if (!d) return
-    setEditLines(d.editLines)
+    let draftCustomer = customer
+    if (d.restaurantId && draftCustomer?.id !== d.restaurantId) {
+      draftCustomer = await apiGet<Customer>(`/api/customers/${d.restaurantId}`).catch(() => null)
+      if (draftCustomer) setCustomer(draftCustomer)
+    }
+    const productIds = [...new Set(d.editLines.map(l => l.productId).filter(Boolean))]
+    const loadedUoms = await Promise.all(productIds.map(async productId => [productId, await ensureSaleUomOptions(productId)] as const))
+    const allUoms = { ...saleUomOptions, ...Object.fromEntries(loadedUoms) }
+    const restoredCustomer = draftCustomer
+      ? overrideCustomerPricing(draftCustomer, d.priceType, d.pricelistId)
+      : null
+    const restoredLines = d.editLines.map(line => {
+      const product = allProducts.find(p => p.id === line.productId)
+      if (!product || !restoredCustomer || line.priceSourceType == null || !line.productId) return line
+      const saleUoms = (allUoms[line.productId] ?? []).map(o => ({
+        uomId: o.uomId, isDefault: !!o.isDefault, factor: o.factor, priceOverride: o.priceOverride,
+        priceMode: o.priceMode, priceDiscountPct: o.priceDiscountPct, priceSurcharge: o.priceSurcharge,
+      }))
+      const patch = repriceLineForQuantity({
+        line, quantity: Number(line.orderedQty), product: product as never,
+        effectiveCustomer: restoredCustomer, pricelists, saleUoms,
+      })
+      return patch ? { ...line, ...patch } : line
+    })
+    setEditLines(restoredLines)
     setInternalNote(d.internalNote)
     setExternalNote(d.externalNote)
     setDeliveryDate(d.deliveryDate)
@@ -424,6 +448,20 @@ export default function QuotationDetailPage() {
         line.priceSourceType = null
         line.priceSourceDetail = null
         line.priceSourceDate = null
+      }
+      if (field === 'orderedQty' && line.productId && line.priceSourceType != null && !line.isGift && effectiveCustomer) {
+        const product = allProducts.find(p => p.id === line.productId)
+        if (product) {
+          const saleUoms = (saleUomOptions[line.productId] ?? []).map(o => ({
+            uomId: o.uomId, isDefault: !!o.isDefault, factor: o.factor, priceOverride: o.priceOverride,
+            priceMode: o.priceMode, priceDiscountPct: o.priceDiscountPct, priceSurcharge: o.priceSurcharge,
+          }))
+          const repriced = repriceLineForQuantity({
+            line, quantity: Number(value), product: product as never,
+            effectiveCustomer, pricelists, saleUoms,
+          })
+          if (repriced) Object.assign(line, repriced)
+        }
       }
       // 赠品标记(20260913)：勾选即单价/小计归零，与后端强制校验保持一致。
       // 取消勾选要把勾选前的单价与价格来源徽章原样还原 —— 20260918 客户反馈
