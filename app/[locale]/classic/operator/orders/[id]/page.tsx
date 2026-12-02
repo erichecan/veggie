@@ -123,6 +123,8 @@ export default function SalesOrderDetailPage() {
 
   const [order, setOrder] = useState<Order | null>(null)
   const [customer, setCustomer] = useState<Customer | null>(null)
+  // 加行定价依赖完整客户链与价格表规则；未加载完前不能用商品牌价静默代替。
+  const [pricingContextReady, setPricingContextReady] = useState(false)
   // 换客户(20260918)：下拉候选 + 编辑态当前选中的客户 id(order.restaurantId 是保存前的旧值)
   const [customers, setCustomers] = useState<Customer[]>([])
   const [restaurantId, setRestaurantId] = useState('')
@@ -327,6 +329,9 @@ export default function SalesOrderDetailPage() {
 
   async function load() {
     setLoading(true)
+    setPricingContextReady(false)
+    setCustomer(null)
+    setPricelists([])
     try {
       const ord = await apiGet<Order & { invoiceData?: { linked: OrderInvoiceSummary[]; candidates: OrderInvoiceSummary[] } }>(`/api/orders/${id}?includeInvoices=1`)
       setOrder(ord)
@@ -350,16 +355,23 @@ export default function SalesOrderDetailPage() {
       apiGet<Customer[]>('/api/customers?slim=1')
         .then(cs => setCustomers(cs.filter(c => c.isActive !== false)))
         .catch(() => {})
-      // 首屏只依赖订单本身:拿到订单即渲染,客户/价格表异步补(不再为一条订单 await 全量客户表)
+      // 编辑页加行的单价由客户价格表链决定。此前客户与价格表异步补载，操作员
+      // 可以先加行，effectiveCustomer 仍为 null 或 pricelists 为空，于是新行显示牌价。
+      // 等这两个定价依赖就绪再允许编辑，避免创建时正确、保存后续加行却变成 Default。
+      const [customerResult, pricelistResult] = await Promise.allSettled([
+        ord.restaurantId ? apiGet<Customer>(`/api/customers/${ord.restaurantId}`) : Promise.resolve(null),
+        apiGet<Pricelist[]>('/api/pricelists'),
+      ])
+      if (customerResult.status === 'fulfilled') setCustomer(customerResult.value)
+      if (pricelistResult.status === 'fulfilled') {
+        const pls = pricelistResult.value
+        setPricelists(pls)
+        if (ord.pricelistId) setPricelist(pls.find(p => p.id === ord.pricelistId) ?? null)
+      }
+      setPricingContextReady(customerResult.status === 'fulfilled' && pricelistResult.status === 'fulfilled')
       if (ord.restaurantId) {
-        apiGet<Customer>(`/api/customers/${ord.restaurantId}`).then(setCustomer).catch(() => {})
         apiGet<CreditInfo>(`/api/customers/${ord.restaurantId}/credit`).then(setCreditInfo).catch(() => {})
       }
-      apiGet<Pricelist[]>('/api/pricelists')
-        .then(pls => {
-          setPricelists(pls)
-          if (ord.pricelistId) setPricelist(pls.find(p => p.id === ord.pricelistId) ?? null)
-        }).catch(() => {})
 
       const productIds = Array.from(new Set((ord.lines ?? []).map(l => l.productId).filter(Boolean)))
       if (productIds.length > 0) {
@@ -845,6 +857,12 @@ export default function SalesOrderDetailPage() {
     return s + (Number(l.unitPrice) - cost) * Number(l.orderedQty)
   }, 0)
   async function selectProductIntoLine(lineId: string, p: AllProduct) {
+    if (!pricingContextReady) {
+      toast.error(isEn
+        ? 'Customer pricing is still loading. Please try again in a moment.'
+        : '客户价格表仍在加载，请稍后再添加商品。')
+      return
+    }
     // 新选的商品也要把可售单位拉起来，否则这一行的 UoM 下拉不出现；同时要等这次
     // fetch 回来才能知道基础单位是否 active，不能像之前那样直接默认用 p.uomId。
     const saleUomOpts = await ensureSaleUomOptions(p.id)
