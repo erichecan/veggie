@@ -198,6 +198,15 @@ export async function PUT(
         }
       }
       const updated = await prisma.$transaction(async (tx) => {
+        if (willConfirm && existing.unbilledOrderCredit) {
+          await tx.$queryRaw`SELECT id FROM "CreditNote" WHERE id = ${id} FOR UPDATE`
+          const funding = await tx.payment.findMany({
+            where: { creditNoteId: id, source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } },
+            select: { source: true, amount: true },
+          })
+          const funded = funding.reduce((sum, row) => sum + (row.source === 'CREDIT_NOTE_RECEIVED' ? toNum(row.amount) : -toNum(row.amount)), 0)
+          if (funded + 0.005 < toNum(existing.totalIncTax)) returnError('需先核实司机实收款；只有实际超出净发票应收的金额才能确认为客户信用额', 409)
+        }
         let u = await tx.creditNote.update({
           where: { id },
           data: updateData,

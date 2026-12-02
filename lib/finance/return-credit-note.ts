@@ -273,7 +273,9 @@ export async function createDraftCreditNotesForReturns(
         status: 'DRAFT',
         sourceInvoiceId: rows[0].sourceInvoiceId ?? null,
         unbilledOrderCredit: Boolean(rows[0].unbilledOrderCredit),
-        notes: `退换货审核自动生成草稿，待财务核对确认（${rows.length} 项）`,
+        notes: rows[0].unbilledOrderCredit
+          ? `退货审核草稿；待核实司机实收金额后再确认客户信用额（${rows.length} 项）`
+          : `退换货审核自动生成草稿，待财务核对确认（${rows.length} 项）`,
         createdBy,
         lines: { create: lineData },
       },
