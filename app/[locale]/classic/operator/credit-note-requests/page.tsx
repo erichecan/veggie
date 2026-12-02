@@ -104,7 +104,7 @@ export default function CreditNoteRequestsPage() {
 
   return <main className="min-h-screen bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-7xl space-y-5">
-      <header><h1 className="text-xl font-semibold text-gray-900">{isEn ? 'Credit Note Requests' : 'Credit Note 申请'}</h1><p className="mt-1 text-sm text-gray-500">{isEn ? 'Finance confirms approved credits. Credits for posted invoices link to that invoice; credits approved before invoicing remain available on the customer account. Sales records scrap after warehouse verification.' : '会计确认已批准的贷记。已有已过账发票的贷记会关联该发票；开票前批准的贷记作为客户账户信用额保留。仓库核实后，由销售记录报损。'}</p></header>
+      <header><h1 className="text-xl font-semibold text-gray-900">{canReview ? (isEn ? 'Credit Note Requests & Review' : '贷记申请与审核') : (isEn ? 'Sales Credit Requests' : '销售贷记申请')}</h1><p className="mt-1 text-sm text-gray-500">{isEn ? 'Finance confirms approved credits. Credits for posted invoices link to that invoice; credits approved before invoicing remain available on the customer account. Sales records scrap after warehouse verification.' : '销售提交并跟进申请；财务在同一页面审核。已有已过账发票的贷记会关联该发票；开票前的退货申请需核实实际收款后才确认客户信用额。仓库核实后，由销售记录报损。'}</p></header>
 
       {(canRequest || canReview) && <section className="rounded-lg border bg-white p-4 space-y-4">
         <h2 className="font-medium">{isEn ? 'Order adjustments' : '销售申请与历史单客诉贷记'}</h2>

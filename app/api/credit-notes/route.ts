@@ -9,7 +9,7 @@ import { withAuth } from '@/lib/auth'
 import { writeLog } from '@/lib/action-log'
 import { serializeApi } from '@/lib/api-serializer'
 import { toNum, round2 } from '@/lib/decimal-helpers'
-import { nextSequenceName } from '@/lib/sequence-number'
+import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
 import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
 
 /**
@@ -191,33 +191,35 @@ export async function POST(req: Request) {
       totalTax = round2(totalTax)
       const totalIncTax = round2(subtotalExTax + totalTax)
 
-      // 生成编号 CN-YYYYMMDD-XXXX
+      // 生成紧凑编号 CN-YYMMDD-XX
       const today = new Date()
-      const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '')
-      // 当天同前缀(CN-日期-)下现有最大号 + 1，不用当天 count+1(删过/有空号就撞号，见 lib/sequence-number.ts)
-      const name = await nextSequenceName(prisma, 'CreditNote', `CN-${dateStr}-`, 4)
-
-      const creditNote = await prisma.creditNote.create({
-        data: {
-          name,
-          customerId,
-          customerName,
-          creditDate: today,
-          createdAt: today,
-          currency,
-          subtotalExTax,
-          totalTax,
-          totalIncTax,
-          status: 'DRAFT',
-          notes,
-          createdBy: user.userId,
-          sourceInvoiceId,
-          unbilledOrderCredit: !sourceInvoice && safeLines.some(line => line.sourceOrderId),
-          lines: {
-            create: lineData,
+      const prefix = creditNoteNumberPrefix(today)
+      const { creditNote, name } = await prisma.$transaction(async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
+        const name = await nextSequenceName(tx, 'CreditNote', prefix, 2)
+        const creditNote = await tx.creditNote.create({
+          data: {
+            name,
+            customerId,
+            customerName,
+            creditDate: today,
+            createdAt: today,
+            currency,
+            subtotalExTax,
+            totalTax,
+            totalIncTax,
+            status: 'DRAFT',
+            notes,
+            createdBy: user.userId,
+            sourceInvoiceId,
+            unbilledOrderCredit: !sourceInvoice && safeLines.some(line => line.sourceOrderId),
+            lines: {
+              create: lineData,
+            },
           },
-        },
-        include: { lines: { orderBy: { sequence: 'asc' } } },
+          include: { lines: { orderBy: { sequence: 'asc' } } },
+        })
+        return { creditNote, name }
       })
 
       await writeLog({

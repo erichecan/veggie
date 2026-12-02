@@ -1,7 +1,7 @@
 import { recomputeInvoiceBalance } from '@/lib/finance/invoice-balance'
 import { Prisma } from '@/lib/generated/prisma/client'
 import { round2, toNum } from '@/lib/decimal-helpers'
-import { nextSequenceName } from '@/lib/sequence-number'
+import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
 import { UNINVOICED_RETURN_CREDIT_ERROR } from '@/lib/finance/credit-note-source'
 import { applyReturnOrderLineReduction } from '@/lib/returns-engine'
 
@@ -221,7 +221,7 @@ export async function createDraftCreditNotesForReturns(
 
   const created = []
   const today = new Date()
-  const datePrefix = `CN-${today.toISOString().slice(0, 10).replace(/-/g, '')}-`
+  const datePrefix = creditNoteNumberPrefix(today)
 
   for (const [, rows] of groups) {
     const customerId = rows[0].customerId
@@ -229,7 +229,7 @@ export async function createDraftCreditNotesForReturns(
     // The lock function returns PostgreSQL `void`; executeRaw avoids Prisma's
     // result deserialization error while keeping the lock inside this transaction.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${datePrefix}))`
-    const name = await nextSequenceName(tx, 'CreditNote', datePrefix, 4)
+    const name = await nextSequenceName(tx, 'CreditNote', datePrefix, 2)
     let subtotalExTax = 0
     let totalTax = 0
     const lineData = rows.map((row, sequence) => {

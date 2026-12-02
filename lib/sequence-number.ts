@@ -1,5 +1,5 @@
 /**
- * 单据编号发号(VB-00001 / STK-00001 / DISC-00001 / CN-20261013-0001 …)—— 20261013
+ * 单据编号发号(VB-00001 / STK-00001 / DISC-00001 / CN-261201-01 …)—— 20261013
  * ============================================================================
  * 这些编号都是唯一键，以前一律 `count() + 1`：只要删过一张(或编号有空号)，count+1 就撞上已有的号，
  * 之后每次新建都 500(采购单编号、收货批次号已先后出过这个事故)。统一改为「同前缀下现有最大号 + 1」。
@@ -17,6 +17,11 @@ const NUMBERED_COLUMNS = {
 } as const
 
 export type NumberedTable = keyof typeof NUMBERED_COLUMNS
+
+/** Compact daily Credit Note prefix, e.g. CN-261201-. */
+export function creditNoteNumberPrefix(date = new Date()): string {
+  return `CN-${date.toISOString().slice(2, 10).replace(/-/g, '')}-`
+}
 
 /** 同前缀下现有最大数字 + 1(没有则 1) */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db'
 import { withAuth } from '@/lib/auth'
 import { serializeApi } from '@/lib/api-serializer'
 import { writeLog } from '@/lib/action-log'
-import { nextSequenceName } from '@/lib/sequence-number'
+import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
 
 /** Create a blank editable credit-note draft linked to a posted invoice for reference. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -19,9 +19,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         }
 
         const date = new Date()
-        const prefix = `CN-${date.toISOString().slice(0, 10).replace(/-/g, '')}-`
+        const prefix = creditNoteNumberPrefix(date)
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
-        const name = await nextSequenceName(tx, 'CreditNote', prefix, 4)
+        const name = await nextSequenceName(tx, 'CreditNote', prefix, 2)
 
         return tx.creditNote.create({
           data: {

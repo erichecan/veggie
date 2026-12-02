@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { withAuth } from '@/lib/auth'
 import { serializeApi } from '@/lib/api-serializer'
-import { nextSequenceName } from '@/lib/sequence-number'
+import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { writeLog } from '@/lib/action-log'
 import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
@@ -56,9 +56,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         const lines = Array.isArray(request.lines) ? request.lines as unknown as RequestLine[] : []
         if (!lines.length || toNum(request.totalIncTax) <= 0) throw Object.assign(new Error('申请没有有效金额明细'), { status: 409 })
         const now = new Date()
-        const prefix = `CN-${now.toISOString().slice(0, 10).replace(/-/g, '')}-`
+        const prefix = creditNoteNumberPrefix(now)
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
-        const name = await nextSequenceName(tx, 'CreditNote', prefix, 4)
+        const name = await nextSequenceName(tx, 'CreditNote', prefix, 2)
         const sourceInvoice = await resolveCreditNoteSourceInvoice(tx, request.customerId, lines.map(line => ({
           sourceOrderId: request.sourceOrderId,
           sourceOrderLineId: line.orderLineId,
