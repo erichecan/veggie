@@ -32,6 +32,7 @@ export interface ReturnRow {
   code: string | null
   deliveryDate: string | null
   restaurantName: string
+  paymentTerm: string | null
   paymentMethod: string
   orderStatus: string
   returnStatus: ReturnState
@@ -46,6 +47,9 @@ export interface ReturnRow {
   driver: string
   timeOfDay: string
   amount: number
+  grossAmount: number
+  creditNoteAmount: number
+  creditNotes: Array<{ name: string; amount: number; appliedAmount: number; status: string }>
   daysOut: number
   goodsReturn: GoodsReturnFlag | null
 }
@@ -98,13 +102,63 @@ export async function listReturns(query: ReturnQuery, now = new Date()) {
       ],
     },
     select: {
-      id: true, code: true, deliveryDate: true, restaurantName: true, paymentMethod: true, status: true,
+      id: true, code: true, deliveryDate: true, restaurantId: true, restaurantName: true, paymentMethod: true, paymentTerm: true, status: true,
       returnStatus: true, returnIssueNote: true, returnConfirmedAt: true, returnConfirmedBy: true,
       driverSlot: { select: { id: true, batchNum: true, timeOfDay: true, driverName: true } },
       lines: { select: { subtotal: true, taxRate: true } },
     },
     orderBy: [{ deliveryDate: 'asc' }, { code: 'asc' }],
   })
+
+  const orderIds = orders.map(order => order.id)
+  const customerIds = [...new Set(orders.map(order => order.restaurantId))]
+  const [customers, creditNoteLines] = await Promise.all([
+    prisma.customer.findMany({ where: { id: { in: customerIds } }, select: { id: true, paymentTerm: true } }),
+    prisma.creditNoteLine.findMany({
+      where: {
+        sourceOrderId: { in: orderIds },
+        creditNote: { status: { in: ['DRAFT', 'CONFIRMED', 'APPLIED', 'SETTLED'] } },
+      },
+      select: {
+        sourceOrderId: true, subtotalIncTax: true,
+        creditNote: { select: {
+          id: true, name: true, status: true,
+          allocations: { select: { kind: true, amount: true, invoice: { select: { saleOrderIds: true } } } },
+        } },
+      },
+    }),
+  ])
+  const customerTermById = new Map(customers.map(customer => [customer.id, customer.paymentTerm]))
+  const noteGroups = new Map<string, {
+    id: string; name: string; status: string;
+    sourceOrders: Map<string, number>;
+    allocations: Array<{ amount: number; saleOrderIds: string[] }>;
+  }>()
+  for (const line of creditNoteLines) {
+    if (!line.sourceOrderId) continue
+    const note = noteGroups.get(line.creditNote.id) ?? {
+      id: line.creditNote.id, name: line.creditNote.name, status: line.creditNote.status,
+      sourceOrders: new Map(),
+      allocations: line.creditNote.allocations.filter(allocation => allocation.kind === 'INVOICE' && allocation.invoice)
+        .map(allocation => ({ amount: Number(allocation.amount), saleOrderIds: allocation.invoice!.saleOrderIds })),
+    }
+    note.sourceOrders.set(line.sourceOrderId, round2((note.sourceOrders.get(line.sourceOrderId) ?? 0) + Number(line.subtotalIncTax)))
+    noteGroups.set(line.creditNote.id, note)
+  }
+  const creditNotesByOrder = new Map<string, Array<{ name: string; amount: number; appliedAmount: number; status: string }>>()
+  for (const note of noteGroups.values()) {
+    for (const [orderId, orderAmount] of note.sourceOrders) {
+      const appliedAmount = round2(Math.max(0, Math.min(orderAmount, note.allocations.reduce((sum, allocation) => {
+        if (!allocation.saleOrderIds.includes(orderId)) return sum
+        const coveredOrders = [...note.sourceOrders.entries()].filter(([candidateId]) => allocation.saleOrderIds.includes(candidateId))
+        const coveredAmount = coveredOrders.reduce((coveredSum, [, amount]) => coveredSum + amount, 0)
+        return sum + (coveredAmount > 0 ? allocation.amount * orderAmount / coveredAmount : 0)
+      }, 0))))
+      const notes = creditNotesByOrder.get(orderId) ?? []
+      notes.push({ name: note.name, amount: orderAmount, appliedAmount, status: note.status })
+      creditNotesByOrder.set(orderId, notes)
+    }
+  }
 
   const today = toDayKey(now)
   const receiptEntries = await prisma.receiptManifestEntry.findMany({
@@ -119,11 +173,16 @@ export async function listReturns(query: ReturnQuery, now = new Date()) {
       const batch = formatDriverSlotFromOrder(o as never)
       const slot = parseDriverSlotKey(batch)
       const day = o.deliveryDate ? String(o.deliveryDate).slice(0, 10) : null
+      const grossAmount = round2(orderIncTaxTotal((o.lines ?? []) as never))
+      const creditNotes = creditNotesByOrder.get(o.id) ?? []
+      const creditNoteAmount = round2(creditNotes.reduce((sum, note) => sum + note.appliedAmount, 0))
+      const paymentTerm = o.paymentTerm ?? customerTermById.get(o.restaurantId) ?? (String(o.paymentMethod).toUpperCase() === 'CASH' ? 'cash' : null)
       return {
         id: o.id,
         code: o.code,
         deliveryDate: day,
         restaurantName: o.restaurantName,
+        paymentTerm,
         paymentMethod: String(o.paymentMethod),
         orderStatus: String(o.status),
         returnStatus: String(o.returnStatus) as ReturnState,
@@ -135,7 +194,10 @@ export async function listReturns(query: ReturnQuery, now = new Date()) {
         batch,
         driver: slot.driver,
         timeOfDay: slot.time,
-        amount: round2(orderIncTaxTotal((o.lines ?? []) as never)),
+        amount: round2(Math.max(0, grossAmount - creditNoteAmount)),
+        grossAmount,
+        creditNoteAmount,
+        creditNotes,
         daysOut: day ? dayDiff(day, today) : 0,
         goodsReturn: goodsReturnFlags.get(o.id) ?? null,
       }

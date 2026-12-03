@@ -337,7 +337,8 @@ export async function PUT(
           }
           return results
         })
-        return NextResponse.json(serializeApi({ message: '已提交销售审核结果，批准项待会计确认', creditNoteRequests: result.flatMap(row => row.creditNoteRequests) }))
+        const creditNoteRequests = result.flatMap(row => row.creditNoteRequests)
+        return NextResponse.json(serializeApi({ message: creditNoteRequests.length ? '已批准；已开票退货申请待会计审核' : '退货已批准，未开票订单按净数量处理', creditNoteRequests }))
       }
       // Historical JSON has no exact source-line identity. Do not guess and move stock.
       return NextResponse.json({ error: '旧退货记录缺少原订单行，请在退货登记中核对原单后登记；禁止按商品名猜测入账' }, { status: 409 })

@@ -156,3 +156,24 @@ export async function applyPrepaymentToInvoice(
     prepaymentBalanceAfter: round2(balanceBefore - amount),
   }
 }
+
+/** Apply any available customer balance to a newly posted invoice. */
+export async function applyAvailablePrepaymentToInvoice(
+  db: DbClient,
+  params: { invoiceId: string; actor: Actor },
+) {
+  const invoice = await db.invoice.findUnique({ where: { id: params.invoiceId }, select: { customerId: true, amountDue: true } })
+  if (!invoice) throw Object.assign(new Error('发票不存在'), { status: 404 })
+  const due = toNum(invoice.amountDue)
+  if (due <= 0.005) return null
+  const payments = await db.payment.findMany({
+    where: { customerId: invoice.customerId, source: { in: ['PREPAYMENT_RECEIVED', 'PREPAYMENT_APPLIED'] } },
+    select: { source: true, amount: true },
+  })
+  const available = computePrepaymentBalance(
+    payments.map((payment: { source: string; amount: unknown }) => ({ source: payment.source, amount: toNum(payment.amount) })),
+  )
+  const amount = round2(Math.min(due, Math.max(0, available)))
+  if (amount <= 0.005) return null
+  return applyPrepaymentToInvoice(db, { invoiceId: params.invoiceId, amount, actor: params.actor })
+}

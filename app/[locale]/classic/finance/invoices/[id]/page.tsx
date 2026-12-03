@@ -79,7 +79,6 @@ export default function ClassicInvoiceDetailPage() {
   const [payAmount, setPayAmount] = useState('')
   const [payJournalCode, setPayJournalCode] = useState('BANK')
   const [payNote, setPayNote] = useState('')
-  const [markPaidInFull, setMarkPaidInFull] = useState(false)
   const [payBusy, setPayBusy] = useState(false)
   const [editingLines, setEditingLines] = useState(false)
   const [editLines, setEditLines] = useState<Array<Record<string, unknown>>>([])
@@ -109,7 +108,7 @@ export default function ClassicInvoiceDetailPage() {
   // 的快捷小表单，load() 只换 inv/payments 不碰这几个 state，不会被背景刷新冲掉
   useRefetchOnFocus([load])
 
-  async function addPayment(amount: number, settleInvoice = false) {
+  async function addPayment(amount: number) {
     if (!inv) return
     if (!Number.isFinite(amount) || amount <= 0) {
       toast.error(isEn ? 'Please enter a valid payment amount' : '请输入有效的收款金额')
@@ -119,7 +118,6 @@ export default function ClassicInvoiceDetailPage() {
     try {
       await apiPost('/api/payments', {
         invoiceId: inv.id, amount, paymentJournalCode: payJournalCode, note: payNote || undefined,
-        ...(settleInvoice ? { markPaidInFull: true } : {}),
       })
       toast.success(isEn ? `Payment of €${amount.toFixed(2)} recorded` : `已登记收款 €${amount.toFixed(2)}`)
       setPayAmount(''); setPayNote('')
@@ -523,13 +521,9 @@ export default function ClassicInvoiceDetailPage() {
               placeholder={isEn ? 'Note (optional)' : '备注(可选)'}
               className="flex-1 min-w-32 border border-amber-300 rounded px-2 py-1 text-sm"
             />
-            <label className="flex items-center gap-1.5 text-xs text-amber-800 whitespace-nowrap">
-              <input type="checkbox" checked={markPaidInFull} onChange={e => setMarkPaidInFull(e.target.checked)} />
-              {isEn ? 'Mark as paid in full' : '标记为全额结清'}
-            </label>
-            <Button size="sm" disabled={payBusy} onClick={() => addPayment(Number(payAmount), markPaidInFull)}>{isEn ? 'Record' : '登记'}</Button>
+            <Button size="sm" disabled={payBusy} onClick={() => addPayment(Number(payAmount))}>{isEn ? 'Record' : '登记'}</Button>
             <span className="text-[11px] text-amber-600">{isEn ? 'Auto-marks as "Paid" once fully settled' : '付清后自动转「已付款」'}</span>
-            {markPaidInFull && <span className="w-full text-[11px] text-amber-700">{isEn ? 'A short collection is posted as a rounding write-off (reason required); any excess is recorded as customer prepayment.' : '少收部分将记为抹零（需填写原因）；多收部分记为客户预收款。'}</span>}
+            <span className="w-full text-[11px] text-amber-700">{isEn ? 'Record the amount actually received. Any unpaid balance remains due; excess is kept as customer balance and applied to a later invoice.' : '按实际收到的金额登记；少收部分保留为未收款，多收部分记入客户余额并自动抵扣后续发票。'}</span>
             {payJournalCode === 'DIRECT_DEBIT' && (
               <span className="w-full text-[11px] text-amber-700">
                 {isEn ? 'Record this only after the SEPA debit has actually been collected; this does not initiate a debit or create a mandate.' : '请在 SEPA 扣款实际到账后登记；此操作不会发起扣款或创建授权书。'}

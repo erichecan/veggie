@@ -8,6 +8,7 @@ import { writeLog } from '@/lib/action-log'
 import { postInvoiceToJournal } from '@/lib/accounting'
 import { writebackInvoicedQty } from '@/lib/invoice-invoiced-qty'
 import { serializeApi } from '@/lib/api-serializer'
+import { applyAvailablePrepaymentToInvoice } from '@/lib/prepayments'
 
 /** Batch posting is atomic: every selected invoice posts, or none of them do. */
 export async function POST(req: Request) {
@@ -32,7 +33,10 @@ export async function POST(req: Request) {
           if (!entry) throw new Error(`发票 ${invoice.name} 未能生成总账凭证，已取消整批操作`)
           const updated = await tx.invoice.update({ where: { id: invoice.id }, data: { status: 'POSTED', postedAt: new Date().toISOString() } })
           await writebackInvoicedQty(tx as never, invoice.lines, invoice.saleOrderIds)
-          posted.push({ invoice: updated, entry })
+          const prepayment = await applyAvailablePrepaymentToInvoice(tx, {
+            invoiceId: invoice.id, actor: { userId: user.userId, name: user.name, email: user.email },
+          })
+          posted.push({ invoice: prepayment?.invoice ?? updated, entry, prepayment })
         }
         return posted
       })

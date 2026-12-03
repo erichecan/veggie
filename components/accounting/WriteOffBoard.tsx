@@ -46,6 +46,39 @@ interface DraftCreditNoteRow {
 
 const isCash = (r: { paymentMethod: string }) => r.paymentMethod.toUpperCase() === 'CASH'
 
+function PaymentTermBadge({ term }: { term: string | null }) {
+  const normalized = (term ?? '').trim().toLowerCase()
+  const badges: Record<string, { icon: string; label: string; className: string }> = {
+    cash: { icon: '💵', label: '现付客户', className: 'bg-rose-50 text-rose-700 border-rose-200' },
+    cod: { icon: '💵', label: '货到付款', className: 'bg-rose-50 text-rose-700 border-rose-200' },
+    weekly: { icon: '📅', label: '周结客户', className: 'bg-sky-50 text-sky-700 border-sky-200' },
+    biweekly: { icon: '📅', label: '双周结', className: 'bg-sky-50 text-sky-700 border-sky-200' },
+    monthly: { icon: '🗓️', label: '月结客户', className: 'bg-violet-50 text-violet-700 border-violet-200' },
+    bimonthly: { icon: '🗓️', label: '双月结', className: 'bg-violet-50 text-violet-700 border-violet-200' },
+  }
+  const key = /bi.?weekly|双周/.test(normalized) ? 'biweekly'
+    : /bi.?monthly|双月/.test(normalized) ? 'bimonthly'
+      : /weekly|周结/.test(normalized) ? 'weekly'
+        : /monthly|月结/.test(normalized) ? 'monthly'
+          : /cash|cod|immediate|现付|现金/.test(normalized) ? 'cash' : normalized
+  const badge = badges[key]
+  if (!term) return <span className="text-[10px] text-gray-400">账期未设置</span>
+  return <span title={`客户结算类型：${term}`} className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] leading-none ${badge?.className ?? 'bg-gray-50 text-gray-600 border-gray-200'}`}>
+    <span aria-hidden="true">{badge?.icon ?? '📄'}</span>{badge?.label ?? term}
+  </span>
+}
+
+function CreditNoteIndicators({ row }: { row: ReturnRow }) {
+  if (!row.creditNotes.length) return null
+  return <div className="mt-1 space-y-0.5 text-left">{row.creditNotes.map(note => {
+    const applied = note.appliedAmount > 0.005
+    const statusLabel: Record<string, string> = { DRAFT: '草稿', CONFIRMED: '已确认', APPLIED: '已处理', SETTLED: '已结清' }
+    return <div key={note.name} className={`text-[10px] ${applied ? 'text-blue-700' : 'text-amber-700'}`} title={applied ? '已抵扣金额已计入核销金额' : '该贷记单尚未抵扣到发票'}>
+      {applied ? '↘' : '◷'} {note.name} · 额度 €{note.amount.toFixed(2)} · 已抵 €{note.appliedAmount.toFixed(2)} · {statusLabel[note.status] ?? note.status}
+    </div>
+  })}</div>
+}
+
 /**
  * 会计核销页「单」板块。
  * 20261021 改造（客户：「列表要一直在，看得出还有多少单司机送出去了还没回来核销」）：
@@ -449,6 +482,10 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
+        <div className="w-full flex flex-wrap items-center gap-2 text-[11px] text-gray-500" aria-label="客户结算类型图例">
+          <span>客户账期：</span><PaymentTermBadge term="cash" /><PaymentTermBadge term="weekly" /><PaymentTermBadge term="monthly" />
+          <span className="ml-2">贷记单：已抵扣金额计入核销金额；草稿或未抵扣金额会单独标明。</span>
+        </div>
         <span className="text-xs text-gray-500">送货日期</span>
         <DatePicker value={from} onChange={setFrom} className="border border-gray-300 rounded px-2 py-1.5 text-sm w-36" />
         <span className="text-xs text-gray-400">至</span>
@@ -542,7 +579,7 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
                 <SortTh label="客户" sk="restaurantName" cur={sortKey} dir={sortDir} onClick={toggleSort} align="left" />
                 <SortTh label="上午/下午" sk="timeOfDay" cur={sortKey} dir={sortDir} onClick={toggleSort} align="center" />
                 <SortTh label="司机" sk="driver" cur={sortKey} dir={sortDir} onClick={toggleSort} align="left" />
-                <SortTh label="含税金额" sk="amount" cur={sortKey} dir={sortDir} onClick={toggleSort} align="right" />
+                <SortTh label="核销金额" sk="amount" cur={sortKey} dir={sortDir} onClick={toggleSort} align="right" />
                 <SortTh label="付款方式" sk="paymentMethod" cur={sortKey} dir={sortDir} onClick={toggleSort} align="center" />
                 <SortTh label="已送出" sk="daysOut" cur={sortKey} dir={sortDir} onClick={toggleSort} align="center" />
                 <SortTh label="状态" sk="returnStatus" cur={sortKey} dir={sortDir} onClick={toggleSort} align="center" />
@@ -626,11 +663,16 @@ function WriteOffRow({ row: o, isSelected, isFlashing, scanOrder, rowRef, onTogg
       <td className="px-4 py-2.5 font-mono text-xs text-gray-700 whitespace-nowrap">{o.code ?? o.id.slice(-8)}</td>
       <td className="px-4 py-2.5 text-gray-800 max-w-[160px]">
         <div className="truncate" title={o.restaurantName}>{o.restaurantName}</div>
+        <div className="mt-1"><PaymentTermBadge term={o.paymentTerm} /></div>
         {o.goodsReturn && <GoodsReturnBadge flag={o.goodsReturn} />}
       </td>
       <td className="px-4 py-2.5 text-center text-xs text-gray-600">{TIME_TEXT[o.timeOfDay] ?? <span className="text-gray-300">—</span>}</td>
       <td className="px-4 py-2.5 text-gray-700">{o.driver || <span className="text-gray-300">未分配</span>}</td>
-      <td className="px-4 py-2.5 text-right font-semibold text-gray-800">€{o.amount.toFixed(2)}</td>
+      <td className="px-4 py-2.5 text-right font-semibold text-gray-800">
+        <div>€{o.amount.toFixed(2)}</div>
+        {o.creditNotes.length > 0 && <div className="text-[10px] font-normal text-gray-500">原额 €{o.grossAmount.toFixed(2)} − 已抵扣贷记 €{o.creditNoteAmount.toFixed(2)}</div>}
+        <CreditNoteIndicators row={o} />
+      </td>
       <td className="px-4 py-2.5 text-center">
         <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">{cash ? '现付' : '转账'}</span>
       </td>
@@ -747,7 +789,7 @@ function ReturnedList() {
                 <th className="px-4 py-2.5 text-left">客户</th>
                 <th className="px-4 py-2.5 text-center">上午/下午</th>
                 <th className="px-4 py-2.5 text-left">司机</th>
-                <th className="px-4 py-2.5 text-right">含税金额</th>
+                <th className="px-4 py-2.5 text-right">核销金额</th>
                 <th className="px-4 py-2.5 text-center">付款方式</th>
                 <th className="px-4 py-2.5 text-left">核销时间</th>
                 <th className="px-4 py-2.5 text-left">核销人</th>
@@ -759,10 +801,10 @@ function ReturnedList() {
                 <tr key={r.id} className="hover:bg-gray-50">
                   <td className="px-4 py-2 text-xs text-gray-700 whitespace-nowrap">{r.deliveryDate ?? '—'}</td>
                   <td className="px-4 py-2 font-mono text-xs text-gray-700 whitespace-nowrap">{r.code ?? r.id.slice(-8)}</td>
-                  <td className="px-4 py-2 text-gray-800 max-w-[180px] truncate" title={r.restaurantName}>{r.restaurantName}</td>
+                  <td className="px-4 py-2 text-gray-800 max-w-[180px]" title={r.restaurantName}><div className="truncate">{r.restaurantName}</div><div className="mt-1"><PaymentTermBadge term={r.paymentTerm} /></div></td>
                   <td className="px-4 py-2 text-center text-xs text-gray-600">{TIME_TEXT[r.timeOfDay] ?? '—'}</td>
                   <td className="px-4 py-2 text-gray-700">{r.driver || '—'}</td>
-                  <td className="px-4 py-2 text-right font-semibold text-gray-800">€{r.amount.toFixed(2)}</td>
+                  <td className="px-4 py-2 text-right font-semibold text-gray-800"><div>€{r.amount.toFixed(2)}</div>{r.creditNotes.length > 0 && <div className="text-[10px] font-normal text-gray-500">原额 €{r.grossAmount.toFixed(2)} − 已抵扣贷记 €{r.creditNoteAmount.toFixed(2)}</div>}<CreditNoteIndicators row={r} /></td>
                   <td className="px-4 py-2 text-center text-xs">{isCash(r) ? '现付' : '转账'}</td>
                   <td className="px-4 py-2 text-xs text-gray-600 whitespace-nowrap">{r.returnConfirmedAt ? new Date(r.returnConfirmedAt).toLocaleString('en-GB') : '—'}</td>
                   <td className="px-4 py-2 text-xs text-gray-600">{r.returnConfirmedBy ?? '—'}</td>

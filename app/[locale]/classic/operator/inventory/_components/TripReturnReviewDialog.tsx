@@ -213,7 +213,7 @@ export function TripReturnReviewDialog({ item, allTrips, onClose, onSaved, readO
       toast.success(action === 'approve'
         ? (result.creditNoteRequests?.length
           ? (isEn ? `Approved · sent to Finance ${result.creditNoteRequests.map(cn => cn.name).join(', ')}` : `已批准退货，申请 ${result.creditNoteRequests.map(cn => cn.name).join(', ')} 已提交会计审核`)
-          : (isEn ? 'Return approved · no Finance credit request was created' : '退货已批准；本次未生成会计贷记申请'))
+          : (isEn ? 'Return approved · invoice uses net quantity; receipt differences go to customer balance' : '退货已批准；发票按净数量开具，收款差额记入客户余额'))
         : (isEn ? 'Return rejected' : '已拒绝'))
       onSaved()
       onClose()

@@ -8,6 +8,7 @@ import { writeLog } from '@/lib/action-log'
 import { postInvoiceToJournal } from '@/lib/accounting'
 import { serializeApi } from '@/lib/api-serializer'
 import { writebackInvoicedQty } from '@/lib/invoice-invoiced-qty'
+import { applyAvailablePrepaymentToInvoice } from '@/lib/prepayments'
 
 /**
  * POST /api/invoices/:id/post
@@ -45,7 +46,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         })
         // 回写 OrderLine.invoicedQty=deliveredQty(B-2: 优先按发票行 orderLineId 精确到行,回退整单)
         await writebackInvoicedQty(tx, current.lines, Array.isArray(inv.saleOrderIds) ? inv.saleOrderIds : [])
-        return { invoice: updated, entry }
+        const prepayment = await applyAvailablePrepaymentToInvoice(tx, {
+          invoiceId: id, actor: { userId: user.userId, name: user.name, email: user.email },
+        })
+        return { invoice: prepayment?.invoice ?? updated, entry, prepayment }
       })
 
       await writeLog({

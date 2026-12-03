@@ -14,6 +14,16 @@ export type ReturnsGroupBy = 'date' | 'driver'
 
 const STATUS_TEXT: Record<string, string> = { PENDING: '未回', ISSUE: '有问题', RETURNED: '已核销' }
 const TIME_TEXT: Record<string, string> = { am: '上午', pm: '下午' }
+function termText(term: string | null): string {
+  const raw = (term ?? '').trim()
+  const normalized = raw.toLowerCase()
+  if (/bi.?weekly|双周/.test(normalized)) return '📅 双周结'
+  if (/bi.?monthly|双月/.test(normalized)) return '🗓️ 双月结'
+  if (/weekly|周结/.test(normalized)) return '📅 周结客户'
+  if (/monthly|月结/.test(normalized)) return '🗓️ 月结客户'
+  if (/cash|cod|immediate|现付|现金/.test(normalized)) return /cod|delivery/.test(normalized) ? '💵 货到付款' : '💵 现付客户'
+  return raw || '账期未设置'
+}
 
 const EXTRA_CSS = `
 tr.ret-row td { padding:1.6mm 3mm; font-size:9pt; border-bottom:1px solid #eee; }
@@ -54,11 +64,11 @@ export function buildReturnsReportHtml(rows: ReturnRow[], groupBy: ReturnsGroupB
       ${list.map(r => `<tr class="ret-row${r.returnStatus === 'ISSUE' ? ' issue' : ''}">
         <td class="nw">${dmy(r.deliveryDate)}</td>
         <td class="mono">${escapeHtml(r.code ?? r.id.slice(-8))}</td>
-        <td class="cu">${escapeHtml(r.restaurantName)}</td>
+        <td class="cu">${escapeHtml(r.restaurantName)}<div>${escapeHtml(termText(r.paymentTerm))}</div></td>
         <td class="c nw">${TIME_TEXT[r.timeOfDay] ?? '—'}</td>
         <td class="nw">${escapeHtml(r.driver || '未分配')}</td>
         <td class="c nw">${r.paymentMethod.toUpperCase() === 'CASH' ? '现付' : '转账'}</td>
-        <td class="r nw">${eur(r.amount)}</td>
+        <td class="r nw">${eur(r.amount)}${r.creditNotes.length ? `<div>原额 ${eur(r.grossAmount)} − 已抵 ${eur(r.creditNoteAmount)}</div>${r.creditNotes.map(note => `<div>${escapeHtml(note.name)}：额度 ${eur(note.amount)} / 已抵 ${eur(note.appliedAmount)}</div>`).join('')}` : ''}</td>
         <td class="st">${STATUS_TEXT[r.returnStatus] ?? r.returnStatus}${r.returnIssueNote ? `：${escapeHtml(r.returnIssueNote)}` : ''}</td>
         <td class="r nw${r.daysOut >= 2 ? ' days-late' : ''}">${r.daysOut} 天</td>
       </tr>`).join('')}
@@ -73,7 +83,7 @@ export function buildReturnsReportHtml(rows: ReturnRow[], groupBy: ReturnsGroupB
     : `<table>
       <thead><tr>
         <th>送货日期</th><th>单号</th><th class="cu">客户</th><th class="c">上午/下午</th><th>司机</th>
-        <th class="c">付款方式</th><th class="r">含税金额</th><th class="st">状态</th><th class="r">已送出</th>
+        <th class="c">付款方式</th><th class="r">核销金额</th><th class="st">状态</th><th class="r">已送出</th>
       </tr></thead>
       <tbody>
         ${body}

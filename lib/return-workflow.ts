@@ -79,9 +79,29 @@ export async function reviewOrderReturn(tx: Tx, id: string, input: {
   const fullAmount = round2(quantity * unitPrice)
   if (['CUSTOMER_DISCOUNT', 'PRICE_ONLY', 'NO_GOODS'].includes(outcome ?? '') && !red && (typeof requestedAmount !== 'number' || !Number.isFinite(requestedAmount) || requestedAmount <= 0 || requestedAmount >= 1e10 || (outcome === 'CUSTOMER_DISCOUNT' && requestedAmount > fullAmount))) returnError('请填写有效的未税折让金额', 400)
   const subtotalExTax = round2(requestedAmount ?? fullAmount), taxAmount = round2(subtotalExTax * taxRate)
+  const previousRequest = await tx.creditNoteRequest.findUnique({ where: { sourceReturnId: `ORDER_RETURN:${id}` } })
+  const updated = await tx.orderReturn.update({ where: { id }, data: {
+    workflowVersion: 2, status: 'APPROVED', approvedQuantity: quantity, disposition, scrapReason, scrapQuantity, reviewOutcome: outcome,
+    refundAmount: null, salesNote: input.note?.trim() || null,
+    approvedById: actor.userId, approvedByName: actor.name, approvedAt: new Date(),
+    ...(ret.actionType === 'exchange' ? { exchangeOrderId: input.exchangeOrderId?.trim() || null } : {}),
+  } })
+  if (!red) {
+    // Unbilled returns reduce net sales directly. Actual receipts are recorded
+    // by driver settlement; any excess becomes customer prepayment.
+    if (previousRequest?.status === 'PENDING') {
+      await tx.creditNoteRequest.update({ where: { id: previousRequest.id }, data: {
+        status: 'REJECTED', reviewedById: actor.userId, reviewedByName: actor.name,
+        reviewedAt: new Date(), reviewNote: '未开票退货按净数量开票，不再生成退货贷记单',
+      } })
+    }
+    const finalized = await finalizeOrderReturn(tx, id, actor, { unitPrice, taxRate, creditAmountExTax: subtotalExTax })
+    await maybeInvoiceAfterReturn(tx, ret.orderId)
+    return { orderReturn: await tx.orderReturn.findUnique({ where: { id } }), creditNoteRequests: [], finalized }
+  }
   const prefix = `CNR-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-`
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
-  const previous = await tx.creditNoteRequest.findUnique({ where: { sourceReturnId: `ORDER_RETURN:${id}` } })
+  const previous = previousRequest
   if (previous && previous.status !== 'REJECTED') returnError('退货申请已提交会计')
   const requestData = {
     name: previous?.name ?? await nextSequenceName(tx, 'CreditNoteRequest', prefix, 4),
@@ -93,12 +113,6 @@ export async function reviewOrderReturn(tx: Tx, id: string, input: {
     lines: [{ orderLineId: ret.orderLineId, sourceReturnId: `ORDER_RETURN:${id}`, productId: ret.productId, productName: ret.productName, quantity, unitPrice: red ? 0 : subtotalExTax / quantity, taxRate, discountAmount: 0, subtotalExTax: red ? 0 : subtotalExTax, taxAmount: red ? 0 : taxAmount, subtotalIncTax: red ? 0 : round2(subtotalExTax + taxAmount), reason: ret.reason ?? '' }],
   }
   const request = previous ? await tx.creditNoteRequest.update({ where: { id: previous.id }, data: requestData }) : await tx.creditNoteRequest.create({ data: requestData })
-  const updated = await tx.orderReturn.update({ where: { id }, data: {
-    workflowVersion: 2, status: 'APPROVED', approvedQuantity: quantity, disposition, scrapReason, scrapQuantity, reviewOutcome: outcome,
-    refundAmount: red ? null : subtotalExTax, salesNote: input.note?.trim() || null,
-    approvedById: actor.userId, approvedByName: actor.name, approvedAt: new Date(),
-    ...(ret.actionType === 'exchange' ? { exchangeOrderId: input.exchangeOrderId?.trim() || null } : {}),
-  } })
   if (scrapQuantity > 0) await disposeQuarantinedReturn(tx, { ...ret, ...updated }, actor, { releaseSellable: false })
   return { orderReturn: updated, creditNoteRequests: [request] }
 }
@@ -195,28 +209,17 @@ export async function finalizeOrderReturn(tx: Tx, id: string, actor: Actor, appr
   // Posted invoices without exact source lines must be reconciled, never silently under-credit.
   if (invoices.length && remaining > 0.0005) returnError('已过账发票缺少足够的原订单行可贷记数量，请会计核对发票来源；未开具贷记单')
   // Before invoice posting, the returned quantity is removed from net delivered
-  // sales so the draft invoice is for the net quantity. The return credit note
-  // records the cash already received for those goods as customer credit.
+  // sales so the draft invoice is for the net quantity. No return credit note
+  // is created; actual receipts and overpayments are handled by cash settlement.
   if (!red) {
     await applyUnbilledReturnQuantity(tx, {
       orderId: ret.orderId, orderLineId: line.id,
       productId: ret.productId, quantity,
     })
-    const creditAmountExTax = round2(amount ?? quantity * approvedPricing.unitPrice)
-    const created = await createDraftCreditNotesForReturns(tx, [{
-      sourceReturnId: `ORDER_RETURN:${id}`, customerId: ret.order.restaurantId,
-      customerName: ret.order.restaurantName, productId: ret.productId, productName: ret.productName,
-      quantity, amountExTax: creditAmountExTax, taxRate: approvedPricing.taxRate,
-      sourceOrderId: ret.orderId, sourceOrderLineId: line.id, sourceTripId: ret.sourceTripId,
-      unbilledOrderCredit: true, reason: ret.salesNote || ret.reason,
-    }], actor.userId)
-    // Hold as a draft until driver settlement confirms that the customer
-    // actually paid above the net invoice amount.
-    creditNotes.push(...created)
   }
   await disposeQuarantinedReturn(tx, ret, actor, { releaseSellable: true })
   if (!red) await syncOrderGoodsReturnStatus(tx, [{ orderId: ret.orderId, status: 'APPROVED', productName: ret.productName, quantity, disposition: ret.disposition }], actor)
-  const finalizedCreditAmount = red ? amount : round2(amount ?? quantity * approvedPricing.unitPrice)
+  const finalizedCreditAmount = red ? amount : null
   await tx.orderReturn.update({ where: { id }, data: { status: 'SETTLED', settledAt: new Date(), preservedOriginalOrder: true, refundAmount: finalizedCreditAmount } })
   return { creditNote: creditNotes[0] ?? null, creditNotes, orderId: ret.orderId }
 }

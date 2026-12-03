@@ -109,7 +109,7 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
       toast.success(outcome === 'INSPECTION' && decision === 'approve' ? (isEn ? 'Inspection pending' : '已标记待质检') : decision === 'approve'
         ? (result.creditNoteRequests?.length
           ? (isEn ? `Approved · sent to Finance ${result.creditNoteRequests.map(cn => cn.name).join(', ')}` : `已批准退货，申请 ${result.creditNoteRequests.map(cn => cn.name).join(', ')} 已提交会计审核`)
-          : (isEn ? 'Return approved · no Finance credit request was created' : '退货已批准；本次未生成会计贷记申请'))
+          : (isEn ? 'Return approved · invoice uses net quantity; receipt differences go to customer balance' : '退货已批准；发票按净数量开具，收款差额记入客户余额'))
         : (isEn ? 'Return rejected' : '已拒绝'))
       onSaved()
       onClose()
@@ -243,7 +243,7 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
           {outcome === 'PARTIAL_SCRAP' && <label className="block text-sm">{isEn ? 'Scrap quantity in the received unit' : '报废数量（按实收单位）'}
             <input className="mt-1 w-full rounded border p-2" type="number" min="0.001" step="0.001" value={scrapQuantity} onChange={event => setScrapQuantity(event.target.value)} />
           </label>}
-          {['CUSTOMER_DISCOUNT', 'PRICE_ONLY', 'NO_GOODS'].includes(outcome) && <label className="block text-sm">{isEn ? 'Credit before tax (€)' : '贷记金额（未税，€）'}
+          {['CUSTOMER_DISCOUNT', 'PRICE_ONLY', 'NO_GOODS'].includes(outcome) && <label className="block text-sm">{isEn ? 'Adjustment before tax (€)' : '调整金额（未税，€）'}
             <input className="mt-1 w-full rounded border p-2" type="number" min="0.01" step="0.01" value={creditAmount} onChange={event => setCreditAmount(event.target.value)} />
           </label>}
           <label className="block text-sm">{isEn ? 'Sales disposition' : '销售处置'}
@@ -252,17 +252,17 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
               <option value="SCRAP">{isEn ? 'Scrap' : '报废'}</option>
             </select>
           </label>
-          <label className="block text-sm">{isEn ? 'Quantity approved for credit (less than received = partial approval)' : '批准退货数量（小于实收即部分批准）'}<input type="number" min="0.001" max={Number(item.warehouseAcceptedQuantity ?? item.quantity)} step="0.001" value={approvedQuantity} onChange={e => setApprovedQuantity(e.target.value)} className="mt-1 w-full rounded border px-2 py-2" /></label>
+          <label className="block text-sm">{isEn ? 'Return quantity approved (less than received = partial approval)' : '批准退货数量（小于实收即部分批准）'}<input type="number" min="0.001" max={Number(item.warehouseAcceptedQuantity ?? item.quantity)} step="0.001" value={approvedQuantity} onChange={e => setApprovedQuantity(e.target.value)} className="mt-1 w-full rounded border px-2 py-2" /></label>
           <textarea aria-label={isEn ? 'Sales review note' : '销售审核备注'} value={note} onChange={e => setNote(e.target.value)} placeholder={isEn ? 'Reason required for partial approval or rejection' : '部分批准或拒绝时必须填写原因'} className="w-full rounded border p-2" />
           {item.actionType === 'exchange' && <input aria-label={isEn ? 'Replacement order' : '补送订单号'} value={exchangeOrderId} onChange={e => setExchangeOrderId(e.target.value)} className="w-full rounded border p-2" />}
-          <p className="text-xs text-amber-700">{isEn ? 'Sales posts scrap now and sends the credit to Finance.' : '选择报废后由销售直接处理。贷记交会计处理。'}</p>
+          <p className="text-xs text-amber-700">{isEn ? 'Approved returned quantity is deducted before invoicing. Returns against posted invoices go to Finance for credit note review.' : '批准的退货数量会在开票前扣除；已过账发票的退货仍交会计审核贷记。'}</p>
         </div>}
         {item.sourceTrip && <p className="text-sm text-gray-600">{isEn ? 'Driver / vehicle: ' : '司机 / 车牌：'}{item.sourceTrip.driverName || '—'} / {item.sourceTrip.vehiclePlate || '—'} · {new Date(item.sourceTrip.createdAt).toLocaleDateString('en-GB')}</p>}
         {item.photo && <img src={item.photo} alt={isEn ? 'Return photo' : '退货照片'} className="h-24 w-24 rounded object-cover" />}
         {status === 'WAREHOUSE_PENDING' && !readOnly && actualProduct?.id && actualProduct.id !== item.productId && <label className="text-sm">{isEn ? 'Actual item quantity in BASE STOCK unit (not the original product unit)' : '实际商品的基础库存单位数量（非原商品单位）'}<input type="number" min="0.001" step="0.001" value={actualStockQuantity} onChange={e => setActualStockQuantity(e.target.value)} className="w-full rounded border p-2" /></label>}
         {status === 'APPROVED' && item.disposition && (
           <p className="text-xs text-gray-500">
-            {isEn ? 'Disposition: ' : '货物去向：'}{item.disposition === 'SELLABLE' ? (isEn ? 'Sellable — awaiting Finance' : '可再售，待会计确认') : (isEn ? 'Scrap · credit pending' : '报废，贷记待处理')}
+            {isEn ? 'Disposition: ' : '货物去向：'}{item.disposition === 'SELLABLE' ? (isEn ? 'Sellable — awaiting Finance' : '可再售，待会计确认') : (isEn ? 'Scrap · posted-invoice credit pending' : '报废 · 已开票订单待会计审核贷记')}
           </p>
         )}
         {/* 仓库备注/销售备注彼此独立展示，不互相覆盖——仓库核实不通过写 warehouseNote，
