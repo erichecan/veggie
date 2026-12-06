@@ -32,7 +32,7 @@ interface Line {
 interface Note {
   id: string; name: string; customerId: string; customerName: string; creditDate: string
   currency: string; subtotalExTax: number; totalTax: number; totalIncTax: number
-  amountRemaining?: number; status: Status; notes?: string | null; lines: Line[]
+  amountRemaining?: number; amountFunded?: number; amountAvailable?: number; status: Status; notes?: string | null; lines: Line[]
   unbilledOrderCredit?: boolean
   sourceInvoice?: { id: string; name: string } | null
 }
@@ -114,7 +114,11 @@ export default function CreditNoteDetailPage() {
       const updated = await apiPut<Note>(`/api/credit-notes/${note.id}`, { status })
       setNote(updated)
       setEditing(false)
-      toast.success(status === 'CONFIRMED' ? (isEn ? 'Credit note confirmed' : '贷记单已确认') : (isEn ? 'Credit note cancelled' : '贷记单已作废'))
+      toast.success(status === 'CONFIRMED'
+        ? (note.unbilledOrderCredit
+          ? (isEn ? 'Credit note confirmed. Customer credit becomes available as driver collection is verified.' : '贷记单已确认；司机收款核实后，客户信用额会自动开放使用。')
+          : (isEn ? 'Credit note confirmed' : '贷记单已确认'))
+        : (isEn ? 'Credit note cancelled' : '贷记单已作废'))
       await load()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : (isEn ? 'Operation failed' : '操作失败'))
@@ -135,14 +139,16 @@ export default function CreditNoteDetailPage() {
   if (!note) return <div className="p-6 text-sm text-gray-500">{isEn ? 'Loading credit note…' : '正在加载贷记单…'}</div>
   const editableNow = editing && canEdit
   const orderBasedWithoutInvoice = note.lines.some(line => line.sourceOrderId || line.sourceReturnId) && !note.sourceInvoice && !note.unbilledOrderCredit
+  const awaitingFunding = Boolean(note.unbilledOrderCredit && note.status === 'CONFIRMED' && Number(note.amountFunded ?? 0) + 0.005 < Number(note.totalIncTax))
   const badge = note.status === 'CONFIRMED' ? 'bg-blue-100 text-blue-700' : note.status === 'SETTLED' ? 'bg-green-100 text-green-700' : note.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
+  const badgeLabel = awaitingFunding ? (isEn ? 'Awaiting collection' : '待收款核实') : statusLabel[note.status][isEn ? 'en' : 'zh']
 
   return <div className="min-h-full bg-gray-50 p-4 md:p-6">
     <div className="mx-auto max-w-6xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href={`${prefix}/classic/operator/credit-notes`} className="text-sm text-[#714B67] hover:underline">← {isEn ? 'Back to credit notes' : '返回贷记单列表'}</Link>
-          <div className="mt-2 flex items-center gap-3"><h1 className="font-mono text-2xl font-semibold">{note.name}</h1><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${badge}`}>{statusLabel[note.status][isEn ? 'en' : 'zh']}</span></div>
+          <div className="mt-2 flex items-center gap-3"><h1 className="font-mono text-2xl font-semibold">{note.name}</h1><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${awaitingFunding ? 'bg-amber-100 text-amber-800' : badge}`}>{badgeLabel}</span></div>
         </div>
         <div className="flex flex-wrap gap-2">
           {canEdit && !editing && <Button variant="outline" onClick={() => setEditing(true)}>{isEn ? 'Edit draft' : '编辑草稿'}</Button>}
@@ -163,10 +169,18 @@ export default function CreditNoteDetailPage() {
           ? 'This credit note has an order/return source but no uniquely matched posted invoice. Finance must review it. For an unbilled same-day return, adjust the delivered quantity and invoice the net quantity; do not issue a credit note.'
           : '此贷记单有订单/退货来源，但未匹配到唯一的已过账原发票，须由会计核查。若属于尚未开票的当日退货，应调整最终实送数量后开票，不应开具 Credit Note。'}
       </div>}
-      {note.unbilledOrderCredit && <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-        {isEn
-          ? 'This is an order-backed customer credit created before an invoice was posted. It stays as available customer credit and will not be linked automatically to a later invoice.'
-          : '这是原订单尚无已过账发票时建立的客户信用额，可留作以后抵扣或退款；之后开出的发票不会被自动关联为来源发票。'}
+      {note.unbilledOrderCredit && <div role="status" className={`rounded-lg border px-4 py-3 text-sm ${awaitingFunding ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-blue-200 bg-blue-50 text-blue-800'}`}>
+          {note.status === 'CONFIRMED' && Number(note.amountFunded ?? 0) + 0.005 < Number(note.totalIncTax)
+            ? (isEn
+              ? `Confirmed; awaiting driver collection. Verified €${Number(note.amountFunded ?? 0).toFixed(2)} of €${Number(note.totalIncTax).toFixed(2)}. Available now: €${Number(note.amountAvailable ?? 0).toFixed(2)}.`
+              : `贷记单已确认，待司机交账核实。已核实 €${Number(note.amountFunded ?? 0).toFixed(2)} / €${Number(note.totalIncTax).toFixed(2)}；当前可用 €${Number(note.amountAvailable ?? 0).toFixed(2)}。`)
+            : note.status === 'DRAFT'
+              ? (isEn
+                ? 'After confirmation, the system will verify the driver’s collection. Only verified excess will be available as customer credit.'
+                : '确认后，系统会核实司机实收；只有核实后的超收金额才可作为客户信用额使用。')
+              : (isEn
+                ? `Driver collection verified: €${Number(note.amountFunded ?? 0).toFixed(2)}. Available to apply or refund: €${Number(note.amountAvailable ?? 0).toFixed(2)}.`
+                : `司机已核实收款 €${Number(note.amountFunded ?? 0).toFixed(2)}；当前可抵扣或退款 €${Number(note.amountAvailable ?? 0).toFixed(2)}。`)}
       </div>}
 
       <section className="overflow-hidden rounded-xl border bg-white">

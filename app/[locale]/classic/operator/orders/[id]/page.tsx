@@ -64,6 +64,32 @@ interface OrderInvoiceSummary {
   createdAt: string
 }
 
+interface OrderReturnSummary {
+  id: string
+  source: 'order_return' | 'trip'
+  legacyKey?: string
+  productName: string
+  quantity: number
+  status: string
+  createdAt: string
+  actionType: 'return' | 'exchange'
+  reason?: string
+  tripId?: string
+  driverName?: string
+}
+
+function returnStatusLabel(status: string, isEn: boolean) {
+  const labels: Record<string, [string, string]> = {
+    WAREHOUSE_PENDING: ['待仓库核实', 'Pending warehouse check'],
+    PENDING_REVIEW: ['待审核', 'Pending review'],
+    APPROVED: ['已批准', 'Approved'],
+    REJECTED: ['已拒绝', 'Rejected'],
+    SETTLED: ['会计已确认', 'Settled'],
+  }
+  const label = labels[status]
+  return label ? label[isEn ? 1 : 0] : status
+}
+
 // 与报价单详情页(quotations/[id])同一份信用冻结口径:重新确认(PENDING→CONFIRMED)
 // 也要过这道闸，否则这里新加的 Confirm 按钮就成了绕过信用冻结的后门。
 interface CreditInfo {
@@ -156,7 +182,9 @@ export default function SalesOrderDetailPage() {
   const [deliveryNote, setDeliveryNote] = useState('')
   const [showDeliveryNoteModal, setShowDeliveryNoteModal] = useState(false)
   const [showInvoicesModal, setShowInvoicesModal] = useState(false)
+  const [showReturnsModal, setShowReturnsModal] = useState(false)
   const [orderInvoices, setOrderInvoices] = useState<OrderInvoiceSummary[]>([])
+  const [orderReturns, setOrderReturns] = useState<OrderReturnSummary[]>([])
   const [invoiceCandidates, setInvoiceCandidates] = useState<OrderInvoiceSummary[]>([])
   const [invoiceToLink, setInvoiceToLink] = useState('')
   const [invoicesLoading, setInvoicesLoading] = useState(false)
@@ -301,12 +329,14 @@ export default function SalesOrderDetailPage() {
   async function loadOrderInvoices(orderId: string) {
     setInvoicesLoading(true)
     try {
-      const data = await apiGet<Order & { invoiceData?: { linked: OrderInvoiceSummary[]; candidates: OrderInvoiceSummary[] } }>(`/api/orders/${orderId}?includeInvoices=1`)
+      const data = await apiGet<Order & { invoiceData?: { linked: OrderInvoiceSummary[]; candidates: OrderInvoiceSummary[] }; returnData?: { linked: OrderReturnSummary[] } }>(`/api/orders/${orderId}?includeInvoices=1&includeReturns=1`)
       setOrderInvoices(data.invoiceData?.linked ?? [])
       setInvoiceCandidates(data.invoiceData?.candidates ?? [])
+      setOrderReturns(data.returnData?.linked ?? [])
     } catch {
       setOrderInvoices([])
       setInvoiceCandidates([])
+      setOrderReturns([])
     } finally {
       setInvoicesLoading(false)
     }
@@ -333,10 +363,11 @@ export default function SalesOrderDetailPage() {
     setCustomer(null)
     setPricelists([])
     try {
-      const ord = await apiGet<Order & { invoiceData?: { linked: OrderInvoiceSummary[]; candidates: OrderInvoiceSummary[] } }>(`/api/orders/${id}?includeInvoices=1`)
+      const ord = await apiGet<Order & { invoiceData?: { linked: OrderInvoiceSummary[]; candidates: OrderInvoiceSummary[] }; returnData?: { linked: OrderReturnSummary[] } }>(`/api/orders/${id}?includeInvoices=1&includeReturns=1`)
       setOrder(ord)
       setOrderInvoices(ord.invoiceData?.linked ?? [])
       setInvoiceCandidates(ord.invoiceData?.candidates ?? [])
+      setOrderReturns(ord.returnData?.linked ?? [])
       setInternalNote(ord.internalNote ?? '')
       setExternalNote((ord as unknown as { externalNote?: string }).externalNote ?? '')
       setDeliveryNote((ord as unknown as { deliveryNote?: string }).deliveryNote ?? '')
@@ -1185,6 +1216,19 @@ export default function SalesOrderDetailPage() {
                   <div className="text-gray-500">Invoices</div>
                 </div>
               </button>
+              <button
+                type="button"
+                onClick={() => setShowReturnsModal(true)}
+                title={isEn ? 'View returns linked to this order' : '查看关联到此订单的退货记录'}
+                data-testid="order-returns"
+                className="flex items-center gap-2 px-3 py-2 rounded bg-gray-100 hover:bg-gray-200 transition-colors"
+              >
+                <span className="text-xl">↩️</span>
+                <div className="text-xs text-left">
+                  <div className="font-bold text-gray-800">{orderReturns.length}</div>
+                  <div className="text-gray-500">Return</div>
+                </div>
+              </button>
             </div>
           </div>
 
@@ -1703,6 +1747,46 @@ export default function SalesOrderDetailPage() {
                 )}
                 <p className="mt-2 text-xs text-gray-500">{isEn ? 'Only invoices for this order’s customer are listed. Linking does not change invoice amounts or status.' : '只显示同一客户的发票；关联操作不会修改发票金额或状态。'}</p>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showReturnsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowReturnsModal(false)}>
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-xl mx-4" onClick={e => e.stopPropagation()}>
+            <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">{isEn ? 'Returns' : '关联退货单'}</h3>
+                <p className="text-xs text-gray-500 mt-0.5">{displayOrderCode(order)} · {orderReturns.length} {isEn ? 'linked' : '条关联记录'}</p>
+              </div>
+              <button type="button" onClick={() => setShowReturnsModal(false)} className="text-gray-400 hover:text-gray-700 text-xl">×</button>
+            </div>
+            <div className="px-5 py-4 max-h-[65vh] overflow-y-auto">
+              {invoicesLoading ? (
+                <p className="text-sm text-gray-500">{isEn ? 'Loading returns…' : '正在加载退货记录…'}</p>
+              ) : orderReturns.length === 0 ? (
+                <p className="text-sm text-gray-500">{isEn ? 'No returns are linked to this order.' : '这张订单暂时没有关联退货记录。'}</p>
+              ) : (
+                <div className="divide-y divide-gray-100 border border-gray-200 rounded">
+                  {orderReturns.map(item => {
+                    const highlight = item.source === 'trip' ? (item.legacyKey ?? item.id) : item.id
+                    const source = item.source === 'trip' ? 'trip' : 'order_return'
+                    return <button
+                      type="button"
+                      key={`${item.source}-${item.id}-${item.legacyKey ?? ''}`}
+                      onClick={() => router.push(`${prefix}/classic/operator/inventory?tab=returns&highlight=${encodeURIComponent(highlight)}&source=${source}`)}
+                      className="w-full px-3 py-2.5 text-left hover:bg-purple-50 flex items-center justify-between gap-3"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-[#714b67] truncate">{item.actionType === 'exchange' ? (isEn ? 'Exchange' : '换货') : (isEn ? 'Return' : '退货')} · {item.productName} × {item.quantity}</span>
+                        <span className="block text-xs text-gray-500">{returnStatusLabel(item.status, isEn)} · {formatDateOnly(item.createdAt)}{item.driverName ? ` · ${item.driverName}` : ''}</span>
+                      </span>
+                      <span aria-hidden="true" className="text-gray-400">↗</span>
+                    </button>
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

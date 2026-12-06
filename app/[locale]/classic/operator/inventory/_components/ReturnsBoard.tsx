@@ -150,7 +150,13 @@ export default function ReturnsBoard() {
       // ReturnItem.id（真实 id 存在 .returnId，跟 bulletin linkUrl 里带的 highlight 同源，
       // 见 TripReturnReviewDialog.tsx 的 FlatReturn 定义）；之前拿 .id 比会恒不匹配，
       // 待审核/已处理状态的退货点广场帖子永远弹不出弹窗（code-review high 发现 #5）
-      if (source === 'trip') return r.source === 'trip' && (r.pendingRow?.id === highlight || r.tripRow?.returnId === highlight)
+      if (source === 'trip') {
+        const pending = r.pendingRow
+        const pendingLegacyKey = pending && pending.id == null && pending._sourceStopIndex != null && pending._sourceArrayIndex != null
+          ? `${pending.tripId}-${pending._sourceStopIndex}-${pending._sourceArrayIndex}`
+          : null
+        return r.source === 'trip' && (pending?.id === highlight || pendingLegacyKey === highlight || r.tripRow?.returnId === highlight || r.tripRow?.id === highlight)
+      }
       return false
     })
     if (match) {

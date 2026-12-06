@@ -81,40 +81,6 @@ export interface AllocationResult {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-async function resizeDraftCustomerCredit(db: any, note: any, grossAmount: number) {
-  const target = round2(grossAmount)
-  const lines = note.lines as Array<any>
-  if (!lines.length || target <= 0) throw new Error('退货客户信用额缺少有效明细')
-  let grossLeft = target
-  let subtotalExTax = 0
-  let totalTax = 0
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const oldGross = toNum(line.subtotalIncTax)
-    const share = i === lines.length - 1
-      ? grossLeft
-      : round2(target * oldGross / Math.max(toNum(note.totalIncTax), 0.01))
-    const taxRateRaw = toNum(line.taxRate)
-    const taxRate = taxRateRaw > 1 ? taxRateRaw / 100 : taxRateRaw
-    const exTax = round2(share / (1 + taxRate))
-    const tax = round2(share - exTax)
-    const incTax = round2(exTax + tax)
-    const qty = toNum(line.quantity)
-    await db.creditNoteLine.update({ where: { id: line.id }, data: {
-      unitPrice: qty > 0 ? round2(exTax / qty) : 0,
-      subtotalExTax: exTax, taxAmount: tax, subtotalIncTax: incTax,
-    } })
-    subtotalExTax += exTax
-    totalTax += tax
-    grossLeft = round2(grossLeft - incTax)
-  }
-  return db.creditNote.update({ where: { id: note.id }, data: {
-    subtotalExTax: round2(subtotalExTax), totalTax: round2(totalTax),
-    totalIncTax: round2(subtotalExTax + totalTax),
-    notes: `${note.notes ?? ''} · 已按司机核实实收客户余额调整`,
-  } })
-}
-
 /** 标准 AR 应用顺序：到期早的先还，没有到期日的排最后 */
 function sortByDueDate(list: InvoiceForAllocation[]): void {
   list.sort((a, b) => {
@@ -482,7 +448,6 @@ export async function postCollections(
       const available = Math.max(0, Math.round((toNum(cn.totalIncTax) - used - funded) * 100) / 100)
       const fund = Math.min(remaining, available)
       if (fund <= 0) continue
-      if (cn.status === 'DRAFT') await resizeDraftCustomerCredit(prisma, cn, round2(funded + fund))
       const method = extra.method ?? 'cash'
       const config = paymentJournalByMethod(method)
       const journal = config ? await prisma.paymentJournal.findUnique({ where: { code: config.code }, select: { id: true } }) : null

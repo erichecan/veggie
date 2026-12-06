@@ -30,6 +30,7 @@ export async function GET(
       include: {
         lines: { orderBy: { sequence: 'asc' } },
         allocations: { orderBy: { createdAt: 'asc' }, include: { invoice: { select: { id: true, name: true } } } },
+        payments: { where: { source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } }, select: { source: true, amount: true } },
         sourceInvoice: { select: { id: true, name: true } },
       },
     })
@@ -52,16 +53,21 @@ export async function GET(
     const reversed = new Set(cn.allocations.map(a => a.reversalOfId).filter(Boolean))
     const usable = ['CONFIRMED', 'SETTLED'].includes(String(cn.status))
     const remaining = round2(toNum(cn.totalIncTax) - used)
+    const funded = round2(cn.payments.reduce((sum, payment) => sum + (payment.source === 'CREDIT_NOTE_RECEIVED' ? toNum(payment.amount) : 0), 0))
+    const fundingBalance = round2(cn.payments.reduce((sum, payment) => sum + (payment.source === 'CREDIT_NOTE_RECEIVED' ? toNum(payment.amount) : -toNum(payment.amount)), 0))
+    const amountAvailable = cn.unbilledOrderCredit ? Math.max(0, Math.min(remaining, fundingBalance)) : remaining
     return NextResponse.json(serializeApi({
       ...cn,
       lines: cn.lines.map(line => ({ ...line, sourceOrderCode: line.sourceOrderId ? sourceOrderCodeById.get(line.sourceOrderId) ?? null : null })),
       sourceInvoice: cn.sourceInvoice ?? (recovered.length === 1 ? { id: recovered[0].id, name: recovered[0].name } : null),
       allocations: cn.allocations.map(a => ({ ...a, reversed: reversed.has(a.id) })),
+      amountFunded: Math.max(0, funded),
+      amountAvailable,
       refundAllowed: !cn.lines.some(line => line.sourceReturnId != null),
       amountAllocated: used,
-      amountRemaining: remaining,
+      amountRemaining: amountAvailable,
       // 可抵扣的发票（同客户、已过账未付清，来源订单对得上的排前面）
-      invoiceSuggestions: usable && remaining > 0.005 ? await suggestInvoicesForCreditNote(prisma, id) : [],
+      invoiceSuggestions: usable && amountAvailable > 0.005 ? await suggestInvoicesForCreditNote(prisma, id) : [],
     }))
   } catch (error) {
     console.error('[GET /api/credit-notes/[id]]', error)
@@ -198,15 +204,6 @@ export async function PUT(
         }
       }
       const updated = await prisma.$transaction(async (tx) => {
-        if (willConfirm && existing.unbilledOrderCredit) {
-          await tx.$queryRaw`SELECT id FROM "CreditNote" WHERE id = ${id} FOR UPDATE`
-          const funding = await tx.payment.findMany({
-            where: { creditNoteId: id, source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } },
-            select: { source: true, amount: true },
-          })
-          const funded = funding.reduce((sum, row) => sum + (row.source === 'CREDIT_NOTE_RECEIVED' ? toNum(row.amount) : -toNum(row.amount)), 0)
-          if (funded + 0.005 < toNum(existing.totalIncTax)) returnError('需先核实司机实收款；只有实际超出净发票应收的金额才能确认为客户信用额', 409)
-        }
         let u = await tx.creditNote.update({
           where: { id },
           data: updateData,

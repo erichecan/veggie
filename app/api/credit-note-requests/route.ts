@@ -10,7 +10,7 @@ import { nextSequenceName } from '@/lib/sequence-number'
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { writeLog } from '@/lib/action-log'
 
-type RequestLineInput = { orderLineId: string; quantity: number; discountAmount?: number; reason?: string }
+type RequestLineInput = { orderLineId: string; creditAmountIncTax?: number; reason?: string }
 
 export async function GET(req: Request) {
   return withAuth(req, async () => {
@@ -57,51 +57,79 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: '销售订单不存在' }, { status: 404 })
       }
       if (!order.restaurantId || !order.restaurantName) return NextResponse.json({ error: '订单缺少客户信息，无法提交贷记申请' }, { status: 409 })
-      let total = 0
-      const lines = body.lines.map((input, index) => {
-        const source = order.lines.find(line => line.id === input.orderLineId)
-        const quantity = toNum(input.quantity)
-        const discountAmount = round2(toNum(input.discountAmount))
-        if (!source || quantity <= 0 || quantity > toNum(source.orderedQty) || discountAmount < 0) throw Object.assign(new Error(`第 ${index + 1} 行商品或数量无效`), { status: 400 })
-        const gross = round2(quantity * toNum(source.unitPrice))
-        if (discountAmount > gross) throw Object.assign(new Error(`第 ${index + 1} 行折扣不能大于商品金额`), { status: 400 })
-        const rawTaxRate = toNum(source.taxRate)
-        const taxRate = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate
-        const subtotalExTax = round2(gross - discountAmount)
-        const taxAmount = round2(subtotalExTax * taxRate)
-        const subtotalIncTax = round2(subtotalExTax + taxAmount)
-        total += subtotalIncTax
-        return {
-          orderLineId: source.id, productId: source.productId, productName: source.productName,
-          quantity, unitPrice: toNum(source.unitPrice), taxRate, discountAmount,
-          subtotalExTax, taxAmount, subtotalIncTax,
-          reason: String(input.reason ?? '').trim() || reason,
-        }
-      })
-      const requestedQuantities = new Map<string, number>()
-      for (const line of lines) requestedQuantities.set(line.orderLineId, (requestedQuantities.get(line.orderLineId) ?? 0) + line.quantity)
-      for (const [lineId, quantity] of requestedQuantities) {
-        const source = order.lines.find(line => line.id === lineId)
-        if (!source || quantity > toNum(source.orderedQty)) throw Object.assign(new Error('同一商品的申请数量不能超过订单数量'), { status: 400 })
+      if (!['COMPLETED', 'LOCKED'].includes(String(order.status))) {
+        return NextResponse.json({ error: '只能为已完成配送的订单申请价格贷记；商品数量和库存不会因此改变' }, { status: 409 })
       }
       const now = new Date()
       const prefix = `CNR-${now.toISOString().slice(0, 10).replace(/-/g, '')}-`
-      const postedInvoices = await prisma.invoice.findMany({
-        where: { saleOrderIds: { has: order.id }, status: { in: ['POSTED', 'PAID'] } },
-        orderBy: { createdAt: 'desc' }, select: { id: true, lines: true },
-      })
-      const requestedLineIds = new Set(lines.map(line => line.orderLineId))
-      const matchingInvoices = postedInvoices.filter(invoice => {
-        const invoiceLines = Array.isArray(invoice.lines) ? invoice.lines as Array<Record<string, unknown>> : []
-        const invoicedLineIds = new Set(invoiceLines.map(line => String(line.orderLineId ?? '')).filter(Boolean))
-        return [...requestedLineIds].every(lineId => invoicedLineIds.has(lineId))
-      })
-      if (postedInvoices.length > 0 && matchingInvoices.length !== 1) {
-        return NextResponse.json({ error: '该订单已有已过账发票，但申请商品无法唯一匹配原发票，请先核对发票明细' }, { status: 409 })
-      }
-      const postedInvoice = matchingInvoices[0]
       const created = await prisma.$transaction(async tx => {
         await lockReturnOrders(tx, [order.id])
+        const currentOrder = await tx.order.findUnique({ where: { id: order.id }, include: { lines: { orderBy: { sequence: 'asc' } } } })
+        if (!currentOrder || !['COMPLETED', 'LOCKED'].includes(String(currentOrder.status))) {
+          throw Object.assign(new Error('订单配送状态已变化，请刷新后重试'), { status: 409 })
+        }
+        const postedInvoices = await tx.invoice.findMany({
+          where: { saleOrderIds: { has: order.id }, customerId: order.restaurantId, status: { in: ['POSTED', 'PAID'] } },
+          orderBy: { createdAt: 'desc' }, select: { id: true, lines: true },
+        })
+        const requestedLineIds = new Set(body.lines!.map(line => line.orderLineId))
+        if (requestedLineIds.size !== body.lines!.length) throw Object.assign(new Error('同一商品请合并为一行申请'), { status: 400 })
+        const matchingInvoices = postedInvoices.filter(invoice => {
+          const invoiceLines = Array.isArray(invoice.lines) ? invoice.lines as Array<Record<string, unknown>> : []
+          const invoicedLineIds = new Set(invoiceLines.map(line => String(line.orderLineId ?? '')).filter(Boolean))
+          return [...requestedLineIds].every(lineId => invoicedLineIds.has(lineId))
+        })
+        if (postedInvoices.length > 0 && matchingInvoices.length !== 1) {
+          throw Object.assign(new Error('该订单已有已过账发票，但申请商品无法唯一匹配原发票，请先核对发票明细'), { status: 409 })
+        }
+        const postedInvoice = matchingInvoices[0]
+        const invoiceLines = Array.isArray(postedInvoice?.lines) ? postedInvoice.lines as Array<Record<string, unknown>> : []
+        const priorRequests = await tx.creditNoteRequest.findMany({
+          where: { sourceOrderId: order.id, status: 'PENDING' }, select: { lines: true },
+        })
+        const priorCreditNotes = await tx.creditNote.findMany({
+          where: { status: { in: ['DRAFT', 'CONFIRMED', 'SETTLED'] }, lines: { some: { sourceOrderId: order.id } } },
+          select: { lines: { select: { sourceOrderLineId: true, subtotalIncTax: true } } },
+        })
+        const lines = body.lines!.map((input, index) => {
+          const source = currentOrder.lines.find(line => line.id === input.orderLineId)
+          const invoiceMatches = invoiceLines.filter(row => String(row.orderLineId ?? '') === input.orderLineId)
+          if (!source || toNum(source.deliveredQty) <= 0) throw Object.assign(new Error(`第 ${index + 1} 行商品没有有效实送数量`), { status: 400 })
+          if (postedInvoice && invoiceMatches.length !== 1) throw Object.assign(new Error(`第 ${index + 1} 行商品无法唯一匹配发票明细`), { status: 409 })
+          const invoiceLine = invoiceMatches[0]
+          const quantity = invoiceLine ? toNum(invoiceLine.qty ?? invoiceLine.quantity) : toNum(source.deliveredQty)
+          const originalUnitPrice = invoiceLine ? toNum(invoiceLine.unitPrice) : toNum(source.unitPrice)
+          const rawTaxRate = invoiceLine ? toNum(invoiceLine.taxRate) : toNum(source.taxRate)
+          const taxRate = rawTaxRate > 1 ? rawTaxRate / 100 : rawTaxRate
+          const creditAmountIncTax = round2(toNum(input.creditAmountIncTax))
+          if (!(quantity > 0) || !Number.isFinite(quantity) || !Number.isFinite(creditAmountIncTax) || creditAmountIncTax <= 0
+            || Math.abs(toNum(input.creditAmountIncTax) * 100 - Math.round(toNum(input.creditAmountIncTax) * 100)) > 0.00001) {
+            throw Object.assign(new Error(`第 ${index + 1} 行请输入有效金额（大于零，最多两位小数）`), { status: 400 })
+          }
+          const maximumLineCredit = round2(quantity * originalUnitPrice * (1 + taxRate))
+          const priorPendingAmount = priorRequests.reduce((sum, request) => {
+            const rows = Array.isArray(request.lines) ? request.lines as Array<Record<string, unknown>> : []
+            return sum + rows.reduce((lineSum, row) => lineSum + (String(row.orderLineId ?? '') === input.orderLineId ? toNum(row.subtotalIncTax) : 0), 0)
+          }, 0)
+          const priorCreditNoteAmount = priorCreditNotes.reduce((sum, note) => sum + note.lines.reduce((lineSum, row) => lineSum + (row.sourceOrderLineId === input.orderLineId ? toNum(row.subtotalIncTax) : 0), 0), 0)
+          const remainingCredit = round2(maximumLineCredit - priorPendingAmount - priorCreditNoteAmount)
+          if (creditAmountIncTax > remainingCredit + 0.005) {
+            throw Object.assign(new Error(`第 ${index + 1} 行最多还能贷记 €${Math.max(0, remainingCredit).toFixed(2)}（原商品金额减去已申请/已贷记金额）`), { status: 400 })
+          }
+          const subtotalExTax = round2(creditAmountIncTax / (1 + taxRate))
+          const taxAmount = round2(creditAmountIncTax - subtotalExTax)
+          const subtotalIncTax = round2(subtotalExTax + taxAmount)
+          return {
+            amountSemantics: 'LINE_CREDIT_INCL_TAX',
+            orderLineId: source.id, productId: source.productId, productName: source.productName,
+            quantity, unitPrice: originalUnitPrice, taxRate,
+            creditAmountIncTax: subtotalIncTax, creditAmountExTax: subtotalExTax,
+            adjustedUnitPriceExTax: round2(Math.max(0, originalUnitPrice - subtotalExTax / quantity)),
+            subtotalExTax, taxAmount, subtotalIncTax,
+            reason: String(input.reason ?? '').trim() || reason,
+          }
+        })
+        const total = round2(lines.reduce((sum, line) => sum + line.subtotalIncTax, 0))
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`
         const name = await nextSequenceName(tx, 'CreditNoteRequest', prefix, 4)
         return tx.creditNoteRequest.create({
