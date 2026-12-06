@@ -1376,6 +1376,10 @@ model Payment {
 /// One customer receipt allocated across several invoices in one accounting transaction.
 model PaymentBatch {
   id               String         @id @default(cuid())
+  /// Client generated token makes receipt submission safe to retry after a timeout.
+  idempotencyKey   String?        @unique
+  /// Ireland calendar month in which this customer's single monthly batch was received (YYYY-MM).
+  transactionMonth String?
   customerId       String
   paymentJournalId String
   paymentJournal   PaymentJournal @relation(fields: [paymentJournalId], references: [id], onDelete: Restrict)
@@ -1388,6 +1392,7 @@ model PaymentBatch {
   payments         Payment[]
 
   @@index([customerId, paidAt])
+  @@unique([customerId, transactionMonth])
 }
 
 /**

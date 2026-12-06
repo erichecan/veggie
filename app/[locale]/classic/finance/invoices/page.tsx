@@ -22,6 +22,7 @@ import { SortTh, sortRows, type SortDir } from '@/components/shared/sort-th'
 import { SearchableDropdown } from '@/components/shared/searchable-dropdown'
 import { useRefetchOnFocus } from '@/lib/hooks/use-refetch-on-focus'
 import { formatDateOnly } from '@/lib/format-date'
+import { allocateBatchPayment } from '@/lib/finance/batch-payment-allocation'
 
 const STATUS_LABEL_ZH: Record<Invoice['status'], string> = {
   draft: '草稿',
@@ -218,6 +219,8 @@ export default function ClassicInvoicesPage() {
   const [dateFilterBusy, setDateFilterBusy] = useState(false)
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchPayOpen, setBatchPayOpen] = useState(false)
+  const [batchPayAmount, setBatchPayAmount] = useState('')
+  const [batchPayIdempotencyKey, setBatchPayIdempotencyKey] = useState('')
   const [batchPayNote, setBatchPayNote] = useState('')
   const [batchPayJournal, setBatchPayJournal] = useState('BANK')
   const [batchPayJournals, setBatchPayJournals] = useState<Array<{ code: string; name: string }>>([])
@@ -455,6 +458,19 @@ export default function ClassicInvoicesPage() {
   const PAGE_SIZE = 20
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
   const selectedInvoices = invoiceRows.filter(inv => selectedInvoiceIds.has(inv.id))
+  const orderedSelectedInvoices = [...selectedInvoices].sort((a, b) =>
+    new Date(a.invoiceDate ?? a.createdAt).getTime() - new Date(b.invoiceDate ?? b.createdAt).getTime()
+    || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    || a.id.localeCompare(b.id),
+  )
+  const batchPayPreview = (() => {
+    if (!batchPayAmount.trim()) return null
+    try {
+      return allocateBatchPayment(orderedSelectedInvoices.map(inv => ({
+        id: inv.id, name: inv.name, invoiceDate: new Date(inv.invoiceDate ?? inv.createdAt), amountDue: inv.amountDue,
+      })), Number(batchPayAmount))
+    } catch { return null }
+  })()
   const selectedDrafts = selectedInvoices.filter(inv => inv.status === 'draft')
   const canBatchPay = selectedInvoices.length >= 2 && selectedInvoices.every(inv => inv.status === 'posted' && inv.amountDue > 0 && inv.customerId === selectedInvoices[0].customerId)
 
@@ -473,12 +489,12 @@ export default function ClassicInvoicesPage() {
   }
 
   async function batchPay() {
-    if (!canBatchPay) return
+    if (!canBatchPay || !batchPayPreview || !batchPayIdempotencyKey) return
     setBatchBusy(true)
     try {
-      await apiPost('/api/payments/batch', { invoiceIds: selectedInvoices.map(inv => inv.id), paymentJournalCode: batchPayJournal, note: batchPayNote || undefined })
-      toast.success(isEn ? `${selectedInvoices.length} invoices settled with one receipt` : `已用一笔收款结清 ${selectedInvoices.length} 张发票`)
-      setBatchPayOpen(false); setBatchPayNote(''); setSelectedInvoiceIds(new Set())
+      await apiPost('/api/payments/batch', { invoiceIds: orderedSelectedInvoices.map(inv => inv.id), amount: Number(batchPayAmount), idempotencyKey: batchPayIdempotencyKey, paymentJournalCode: batchPayJournal, note: batchPayNote || undefined })
+      toast.success(isEn ? `Receipt of €${Number(batchPayAmount).toFixed(2)} recorded` : `已登记实收 €${Number(batchPayAmount).toFixed(2)}`)
+      setBatchPayOpen(false); setBatchPayNote(''); setBatchPayAmount(''); setBatchPayIdempotencyKey(''); setSelectedInvoiceIds(new Set())
       await load()
     } catch (error) { toast.error(error instanceof Error ? error.message : (isEn ? 'Combined payment failed' : '合并收款失败')) }
     finally { setBatchBusy(false) }
@@ -495,7 +511,7 @@ export default function ClassicInvoicesPage() {
         permanentActions={[
           { label: isEn ? 'New' : '新建', onClick: () => { setGenOpen(true); setSelectedCustomerId(''); setSelectedOrderIds([]) }, primary: true },
           ...(selectedDrafts.length ? [{ label: batchBusy ? (isEn ? 'Posting…' : '过账中…') : (isEn ? `Post selected (${selectedDrafts.length})` : `批量过账（${selectedDrafts.length}）`), onClick: batchPost, disabled: batchBusy }] : []),
-          ...(canBatchPay ? [{ label: isEn ? `Settle selected (${selectedInvoices.length})` : `合并收款（${selectedInvoices.length}）`, onClick: () => setBatchPayOpen(true), disabled: batchBusy }] : []),
+          ...(canBatchPay ? [{ label: isEn ? `Settle selected (${selectedInvoices.length})` : `合并收款（${selectedInvoices.length}）`, onClick: () => { setBatchPayAmount(''); setBatchPayIdempotencyKey(crypto.randomUUID()); setBatchPayOpen(true) }, disabled: batchBusy }] : []),
           ...(selectedInvoiceIds.size ? [{ label: sageExporting ? (isEn ? 'Exporting Sage…' : 'Sage 导出中…') : (isEn ? `Export selected for Sage (${selectedInvoiceIds.size})` : `导出所选到 Sage（${selectedInvoiceIds.size}）`), onClick: exportForSage, disabled: sageExporting }] : []),
           exportAction,
         ]}
@@ -689,23 +705,41 @@ export default function ClassicInvoicesPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={batchPayOpen} onOpenChange={setBatchPayOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle>{isEn ? `One receipt for ${selectedInvoices.length} invoices` : `合并结清 ${selectedInvoices.length} 张发票`}</DialogTitle></DialogHeader>
+      <Dialog open={batchPayOpen} onOpenChange={open => { if (!batchBusy) setBatchPayOpen(open) }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>{isEn ? `One monthly receipt for ${selectedInvoices.length} invoices` : `本月一笔收款 · ${selectedInvoices.length} 张发票`}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-sm text-gray-600">{selectedInvoices[0]?.customerName} · {isEn ? 'Total due' : '应收合计'}: €{selectedInvoices.reduce((sum, inv) => sum + inv.amountDue, 0).toFixed(2)}</p>
-            <div className="max-h-40 overflow-y-auto rounded border divide-y">
-              {selectedInvoices.map(inv => <div key={inv.id} className="flex justify-between px-3 py-2 text-sm"><span>{inv.name} · {inv.saleOrderCodes?.join(', ')}</span><span>€{inv.amountDue.toFixed(2)}</span></div>)}
+            <p className="text-sm text-gray-600">{selectedInvoices[0]?.customerName} · {isEn ? 'Selected invoices total due' : '所选发票未结总额'}: €{selectedInvoices.reduce((sum, inv) => sum + inv.amountDue, 0).toFixed(2)}</p>
+            <div className="grid gap-1">
+              <label htmlFor="batch-received-amount" className="text-sm font-medium">{isEn ? 'Amount received (€)' : '本次实收金额（€）'} <span className="text-red-600">*</span></label>
+              <input id="batch-received-amount" type="number" min="0.01" step="0.01" inputMode="decimal" required value={batchPayAmount} onChange={e => setBatchPayAmount(e.target.value)} placeholder="0.00" className="w-full border rounded px-3 py-2 text-sm" />
             </div>
+            <div className="max-h-56 overflow-y-auto rounded border divide-y">
+              <div className="grid grid-cols-[1fr_auto_auto_auto] gap-3 bg-gray-50 px-3 py-2 text-xs font-medium text-gray-600">
+                <span>{isEn ? 'Invoice (oldest first)' : '发票（旧账优先）'}</span><span>{isEn ? 'Due' : '原欠款'}</span><span>{isEn ? 'Allocated' : '本次抵扣'}</span><span>{isEn ? 'Remaining' : '收款后余额'}</span>
+              </div>
+              {orderedSelectedInvoices.map(inv => {
+                const allocation = batchPayPreview?.allocations.find(item => item.id === inv.id)
+                return <div key={inv.id} className="grid grid-cols-[1fr_auto_auto_auto] gap-3 px-3 py-2 text-sm items-center">
+                  <span>{inv.name} · {formatDateOnly(inv.invoiceDate)}{inv.saleOrderCodes?.length ? ` · ${inv.saleOrderCodes.join(', ')}` : ''}</span>
+                  <span>€{inv.amountDue.toFixed(2)}</span><span>€{(allocation?.allocated ?? 0).toFixed(2)}</span><span>€{(allocation?.remaining ?? inv.amountDue).toFixed(2)}</span>
+                </div>
+              })}
+            </div>
+            {batchPayAmount.trim() && !batchPayPreview && <p role="alert" className="text-sm text-red-700">{isEn ? 'Enter a positive amount with up to two decimal places.' : '请输入大于 0 且最多两位小数的金额。'}</p>}
+            {batchPayPreview && <div className="rounded bg-gray-50 px-3 py-2 text-sm space-y-1">
+              <div className="flex justify-between"><span>{isEn ? 'Amount received' : '本次实收'}</span><strong>€{batchPayPreview.receivedAmount.toFixed(2)}</strong></div>
+              {batchPayPreview.prepaymentAmount > 0 && <div className="flex justify-between text-amber-800"><span>{isEn ? 'Added to customer prepayment balance' : '转入客户预存款'}</span><strong>€{batchPayPreview.prepaymentAmount.toFixed(2)}</strong></div>}
+            </div>}
             <select value={batchPayJournal} onChange={e => setBatchPayJournal(e.target.value)} className="w-full border rounded px-3 py-2 text-sm">
               {batchPayJournals.map(j => <option key={j.code} value={j.code}>{j.name}</option>)}
             </select>
             <input value={batchPayNote} onChange={e => setBatchPayNote(e.target.value)} placeholder={isEn ? 'Receipt reference / note (optional)' : '收款参考号 / 备注（可选）'} className="w-full border rounded px-3 py-2 text-sm" />
-            <p className="text-xs text-gray-500">{isEn ? 'One receipt record is allocated to each invoice under a shared payment batch, and one journal entry is posted for the total.' : '系统会建立一笔合并收款，按各发票余额分配，并生成一张合计凭证。'}</p>
+            <p className="text-xs text-gray-500">{isEn ? 'Records one monthly receipt transaction. The oldest selected invoice is paid first; any excess becomes customer prepayment.' : '每月登记一笔收款交易，先抵扣所选发票中日期最早的欠款；超出部分自动转为客户预存款。'}</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setBatchPayOpen(false)} disabled={batchBusy}>{isEn ? 'Cancel' : '取消'}</Button>
-            <Button onClick={batchPay} disabled={batchBusy || !batchPayJournal} style={{ background: '#875A7B' }} className="text-white">{batchBusy ? (isEn ? 'Processing…' : '处理中…') : (isEn ? 'Confirm receipt' : '确认收款')}</Button>
+            <Button onClick={batchPay} disabled={batchBusy || !batchPayJournal || !batchPayPreview} style={{ background: '#875A7B' }} className="text-white">{batchBusy ? (isEn ? 'Processing…' : '处理中…') : (isEn ? `Confirm receipt €${batchPayPreview?.receivedAmount.toFixed(2) ?? '0.00'}` : `确认收款 €${batchPayPreview?.receivedAmount.toFixed(2) ?? '0.00'}`)}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
