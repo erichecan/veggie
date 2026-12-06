@@ -6,7 +6,7 @@ import { prisma } from '@/lib/db'
 import { assertDraftInvoiceQuantitiesMatchOrders } from '@/lib/draft-invoice-quantity'
 import { writeLog, diffChanges } from '@/lib/action-log'
 import { recomputeInvoiceBalance } from '@/lib/finance/invoice-balance'
-import { withAuth } from '@/lib/auth'
+import { userHasPermission, withAuth } from '@/lib/auth'
 import { serializeApi } from '@/lib/api-serializer'
 import { fetchProductSequences } from '@/lib/print/product-sequence'
 import { fetchUomSequences, resolveUomSequence } from '@/lib/print/uom-sequence'
@@ -69,6 +69,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   return withAuth(req, async (user) => {
     try {
       const data = await req.json()
+      const actor = await withAuth(req, async user => NextResponse.json({ user }))
+      if (!actor.ok) return actor
+      const { user } = await actor.json()
+      if ((data.lines !== undefined || data.subtotalExTax !== undefined || data.totalTax !== undefined || data.totalIncTax !== undefined)
+        && !userHasPermission(user, 'finance.invoice.update')) {
+        return NextResponse.json({ error: '权限不足，需要: finance.invoice.update' }, { status: 403 })
+      }
+      if (data.status !== undefined && !userHasPermission(user, 'finance.invoice.cancel')) {
+        return NextResponse.json({ error: '权限不足，需要: finance.invoice.cancel' }, { status: 403 })
+      }
       const before = await prisma.invoice.findUnique({ where: { id } })
       if (!before) return NextResponse.json({ error: '发票不存在' }, { status: 404 })
       // SSOT: amountPaid 派生自 Payment 流水,禁止经此 PUT 旁路篡改(P1-6)。

@@ -1,7 +1,9 @@
-ALTER TABLE "Order" ADD COLUMN "legacyCode" TEXT;
-ALTER TABLE "Statement" ADD COLUMN "totalCredits" DECIMAL(12,2) NOT NULL DEFAULT 0;
-ALTER TABLE "Statement" ADD COLUMN "creditNoteIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
-ALTER TABLE "Statement" ADD COLUMN "invoiceSnapshot" JSONB NOT NULL DEFAULT '[]'::jsonb;
+-- These columns were manually added to some production databases before this
+-- migration was introduced. Keep the migration safe to retry after a partial run.
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "legacyCode" TEXT;
+ALTER TABLE "Statement" ADD COLUMN IF NOT EXISTS "totalCredits" DECIMAL(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE "Statement" ADD COLUMN IF NOT EXISTS "creditNoteIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "Statement" ADD COLUMN IF NOT EXISTS "invoiceSnapshot" JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 -- Retain every previously visible order reference as a search alias, then
 -- assign a single D-YYMMDD-NNN sequence per Dublin business date.

@@ -88,6 +88,45 @@ export async function GET(req: Request) {
     if (sellableOnly) where.canBeSold = true
     if (templateType) where.type = templateType
 
+    if (searchParams.get('view') === 'warehouse-intake') {
+      const unitFields = { name: true, nameZh: true, active: true } as const
+      const products = await prisma.product.findMany({
+        where,
+        orderBy: [{ sequence: 'asc' }, { createdAt: 'desc' }],
+        select: {
+          id: true, name: true, internalRef: true, category: { select: { name: true } },
+          spec: true, unitOfMeasure: true, purchaseUoM: true, purchaseUomId: true,
+          uom: { select: unitFields }, purchaseUom: { select: unitFields },
+          saleUoms: {
+            orderBy: { sequence: 'asc' },
+            select: { uomId: true, spec: true, isDefault: true, active: true, uom: { select: unitFields } },
+          },
+        },
+      })
+      return NextResponse.json(products.map(product => {
+        const units = new Map<string, { name: string; nameZh: string | null }>()
+        function addUnit(unit: typeof product.uom, legacyName?: string | null) {
+          const name = (unit?.name ?? legacyName)?.trim()
+          if (name && unit?.active !== false && !units.has(name)) {
+            units.set(name, { name, nameZh: unit?.nameZh ?? null })
+          }
+        }
+        const activeRows = product.saleUoms.filter(row => row.active && row.uom.active)
+        // First choice is the product's default unit, including older text-only records.
+        addUnit(product.uom, product.unitOfMeasure)
+        addUnit(activeRows.find(row => row.isDefault)?.uom ?? null)
+        addUnit(product.purchaseUom, product.purchaseUoM)
+        for (const row of activeRows) addUnit(row.uom)
+        return {
+          id: product.id, name: product.name, internalRef: product.internalRef,
+          category: product.category?.name,
+          purchaseUomSpec: product.saleUoms.find(row => row.uomId === product.purchaseUomId)?.spec?.trim()
+            || activeRows.find(row => row.isDefault)?.spec?.trim() || product.spec?.trim() || '',
+          units: Array.from(units.values()),
+        }
+      }))
+    }
+
     // ?slim=1 → 只回选品下拉框真正会用到的字段。
     // 全量版一次 3.5 MB（5,479 个商品 × 全字段），而它被 8+ 个页面在加载时调用，
     // 光是序列化就把单线程的事件循环占住。命名与 /api/customers?slim=1 保持一致。

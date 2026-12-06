@@ -39,7 +39,7 @@ export async function downloadAuthedFile(
   url: string,
   fallbackFilename: string,
   request?: { method?: 'GET' | 'POST'; body?: unknown },
-): Promise<{ truncatedTotal: number | null }> {
+): Promise<{ truncatedTotal: number | null; sageBatchNumber: string | null }> {
   const hasBody = request?.body !== undefined
   const headers = { ...authHeaders(), ...(hasBody ? { 'Content-Type': 'application/json' } : {}) }
   const res = await fetch(url, {
@@ -66,5 +66,8 @@ export async function downloadAuthedFile(
   URL.revokeObjectURL(objectUrl)
 
   const truncated = res.headers.get('X-Export-Truncated')
-  return { truncatedTotal: truncated ? Number(truncated) : null }
+  return {
+    truncatedTotal: truncated ? Number(truncated) : null,
+    sageBatchNumber: res.headers.get('X-Sage-Export-Batch'),
+  }
 }

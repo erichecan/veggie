@@ -73,6 +73,8 @@ export default function ClassicInvoiceDetailPage() {
   const STATUS_LABEL = isEn ? STATUS_LABEL_EN : STATUS_LABEL_ZH
   const ability = useAbility()
   const canCreateCreditNote = hasPermission(ability, 'finance.credit_note.create')
+  const canEditInvoice = hasPermission(ability, 'finance.invoice.update')
+  const canCancelInvoice = hasPermission(ability, 'finance.invoice.cancel')
   const [inv, setInv] = useState<Invoice | null>(null)
   const [payments, setPayments] = useState<PaymentRow[]>([])
   const [paymentJournals, setPaymentJournals] = useState<PaymentJournalOption[]>([])
@@ -246,14 +248,14 @@ export default function ClassicInvoiceDetailPage() {
           </Link>
           {inv.status === 'draft' && (
             <>
-              {!editingLines && <Button variant="outline" onClick={() => { setEditLines(inv.lines.map(line => ({ ...line } as unknown as Record<string, unknown>))); setEditingLines(true) }}>{isEn ? 'Edit lines' : '编辑明细'}</Button>}
-              {editingLines && <>
+              {canEditInvoice && !editingLines && <Button variant="outline" onClick={() => { setEditLines(inv.lines.map(line => ({ ...line } as unknown as Record<string, unknown>))); setEditingLines(true) }}>{isEn ? 'Edit lines' : '编辑明细'}</Button>}
+              {canEditInvoice && editingLines && <>
                 <Button variant="outline" disabled={editBusy} onClick={() => setEditingLines(false)}>{isEn ? 'Discard changes' : '放弃修改'}</Button>
                 <Button disabled={editBusy} onClick={saveDraftLines} style={{ background: PURPLE }} className="text-white">{editBusy ? (isEn ? 'Saving…' : '保存中…') : (isEn ? 'Save lines' : '保存明细')}</Button>
               </>}
-              <Button variant="outline" onClick={handleCancel} className="text-red-600 border-red-200">
+              {canCancelInvoice && <Button variant="outline" onClick={handleCancel} className="text-red-600 border-red-200">
                 {isEn ? 'Cancel invoice' : '取消发票'}
-              </Button>
+              </Button>}
               <Button
                 onClick={handlePost}
                 style={{ background: PURPLE, borderColor: PURPLE }}
@@ -335,11 +337,11 @@ export default function ClassicInvoiceDetailPage() {
                 <th className="text-right px-4 py-2 font-medium">{isEn ? 'Tax Amount' : '税额'}</th>
               </>}
               <th className="text-right px-4 py-2 font-medium">{orderBased ? (isEn ? 'Amount' : '金额') : (isEn ? 'Subtotal (incl. tax)' : '含税小计')}</th>
-              {editingLines && <th className="px-2 py-2 font-medium">{isEn ? 'Actions' : '操作'}</th>}
+              {editingLines && canEditInvoice && <th className="px-2 py-2 font-medium">{isEn ? 'Actions' : '操作'}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {editingLines ? editLines.map((line, i) => (
+            {editingLines && canEditInvoice ? editLines.map((line, i) => (
               <tr key={`edit-${i}`}>
                 <td className="px-3 py-2">
                   {orderBased ? <span className="font-mono">{String(line.orderCode ?? line.orderId ?? '')}</span> : <>
@@ -376,7 +378,7 @@ export default function ClassicInvoiceDetailPage() {
             ))}
           </tbody>
         </table>
-        {editingLines && !orderBased && <div className="border-t px-4 py-2"><button type="button" onClick={() => setEditLines(rows => [...rows, { productId: '', productName: '', spec: '', qty: 1, unitPrice: 0, taxRate: 0 }])} className="text-sm" style={{ color: PURPLE }}>+ {isEn ? 'Add a line' : '增加明细行'}</button></div>}
+        {editingLines && canEditInvoice && !orderBased && <div className="border-t px-4 py-2"><button type="button" onClick={() => setEditLines(rows => [...rows, { productId: '', productName: '', spec: '', qty: 1, unitPrice: 0, taxRate: 0 }])} className="text-sm" style={{ color: PURPLE }}>+ {isEn ? 'Add a line' : '增加明细行'}</button></div>}
       </div>
 
       {/* 汇总 */}

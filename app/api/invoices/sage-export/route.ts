@@ -24,7 +24,7 @@ function sageDate(invoiceDate: Date): string {
 }
 
 export async function POST(req: Request) {
-  return withAuth(req, async () => {
+  return withAuth(req, async user => {
     try {
       const data = await req.json()
       const ids: string[] = Array.from(new Set<string>(
@@ -71,6 +71,12 @@ export async function POST(req: Request) {
       ])
       const sageAccountByCustomer = new Map(customers.map(customer => [customer.id, customer.sageAccount ?? '']))
       const orderCodeById = new Map(orders.map(order => [order.id, order.code ?? order.id.slice(-6).toUpperCase()]))
+      const missingAccount = selected.find(invoice => !sageAccountByCustomer.get(invoice.customerId)?.trim())
+      if (missingAccount) {
+        return NextResponse.json({
+          error: `客户「${missingAccount.customerName}」缺少 Sage Account Code。请先补齐客户财务资料再导出。`,
+        }, { status: 409 })
+      }
       const rows = selected.map(invoice => [
         invoice.name,
         sageDate(invoice.invoiceDate),
@@ -81,10 +87,25 @@ export async function POST(req: Request) {
         Number(invoice.totalTax) === 0 ? '' : Number(invoice.totalTax).toFixed(2),
       ])
 
+      const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+      const fileName = `Sage_Invoices_${dateTag}.csv`
+      const batchNumber = `SAGE-INV-${dateTag}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+      const batch = await prisma.sageExportBatch.create({
+        data: {
+          batchNumber, entityType: 'INVOICE', fileName, rowCount: selected.length,
+          netAmount: selected.reduce((sum, invoice) => sum + Number(invoice.totalIncTax) - Number(invoice.totalTax), 0),
+          taxAmount: selected.reduce((sum, invoice) => sum + Number(invoice.totalTax), 0),
+          grossAmount: selected.reduce((sum, invoice) => sum + Number(invoice.totalIncTax), 0),
+          recordIds: selected.map(invoice => invoice.id),
+          snapshot: { headers: HEADERS, rows, invoiceNumbers: selected.map(invoice => invoice.name) },
+          createdById: user.userId, createdByName: user.name,
+        },
+      })
       return new Response(buildCsv(HEADERS, rows), {
         headers: {
-          ...csvResponseHeaders(`Sage_Invoices_${new Date().toISOString().slice(0, 10)}.csv`),
+          ...csvResponseHeaders(fileName),
           'Cache-Control': 'no-store',
+          'X-Sage-Export-Batch': batch.batchNumber,
         },
       })
     } catch (error) {

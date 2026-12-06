@@ -3,13 +3,16 @@ import assert from 'node:assert/strict'
 import { parseImageImportTable } from '../lib/product-image-import'
 import { isPublicImageAddress, parseImageUrl, downloadProductImage, imageFormat } from '../lib/product-image-url'
 
-test('screenshot column names, external IDs, blank image rows and row numbers',()=>{
-  assert.deepEqual(parseImageImportTable([['External ID','Name','Image'],['hy.product.template.201','Rice','http://161.35.45.154/jpg/rice.jpg'],['hy.product.template.202','Rice 2',''],['','',''],['hy.product.template.203','Noodle','https://example.com/a.png']]),[
-    {row:2,externalId:'hy.product.template.201',name:'Rice',url:'http://161.35.45.154/jpg/rice.jpg'},
-    {row:3,externalId:'hy.product.template.202',name:'Rice 2',url:''},
-    {row:5,externalId:'hy.product.template.203',name:'Noodle',url:'https://example.com/a.png'},
+test('Product No template, legacy External ID sheets, blank image rows and row numbers',()=>{
+  assert.deepEqual(parseImageImportTable([['Product No','Name','Image'],['20','Spinach','https://example.com/20.webp']]),[
+    {row:2,productNo:'20',name:'Spinach',url:'https://example.com/20.webp'},
   ])
-  assert.throws(()=>parseImageImportTable([['Name','Image']]),/External ID/)
+  assert.deepEqual(parseImageImportTable([['External ID','Name','Image'],['hy.product.template.201','Rice','http://161.35.45.154/jpg/rice.jpg'],['hy.product.template.202','Rice 2',''],['','',''],['hy.product.template.203','Noodle','https://example.com/a.png']]),[
+    {row:2,productNo:'hy.product.template.201',name:'Rice',url:'http://161.35.45.154/jpg/rice.jpg',externalId:'hy.product.template.201'},
+    {row:3,productNo:'hy.product.template.202',name:'Rice 2',url:'',externalId:'hy.product.template.202'},
+    {row:5,productNo:'hy.product.template.203',name:'Noodle',url:'https://example.com/a.png',externalId:'hy.product.template.203'},
+  ])
+  assert.throws(()=>parseImageImportTable([['Name','Image']]),/Product No/)
 })
 test('allows public HTTP URLs and rejects credentials, non-web schemes and unexpected ports',()=>{
   assert.equal(parseImageUrl('http://161.35.45.154/jpg/a.jpg').protocol,'http:')
