@@ -99,7 +99,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     // 打印排序主键：装货顺序（客户要求 2026-09-14），见 lib/print/line-sort.ts
     const uomSeqMap = await fetchUomSequences(order.lines.map(l => ({ productId: l.productId, uomId: l.uomId })))
     const includeInvoices = new URL(req.url).searchParams.get('includeInvoices') === '1'
-    const invoiceData = includeInvoices ? await Promise.all([
+    const includeReturns = new URL(req.url).searchParams.get('includeReturns') === '1'
+    const [invoiceData, returnData] = await Promise.all([
+      includeInvoices ? Promise.all([
       prisma.invoice.findMany({
         where: { saleOrderIds: { has: order.id } },
         select: orderInvoiceSummarySelect,
@@ -116,10 +118,54 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     ]).then(([linked, recent]) => ({
       linked,
       candidates: recent.filter(invoice => !invoice.saleOrderIds.includes(order.id)),
-    })) : undefined
+      })) : Promise.resolve(undefined),
+      includeReturns ? (async () => {
+        const [linked, legacyRows] = await Promise.all([
+          prisma.orderReturn.findMany({
+            where: { orderId: order.id },
+            select: { id: true, productName: true, quantity: true, status: true, createdAt: true, actionType: true, reason: true },
+            orderBy: { createdAt: 'desc' },
+          }),
+          prisma.$queryRaw<Array<{ tripId: string; tripCreatedAt: Date; driverName: string | null; stopIndex: number; returnIndex: number; returnItem: unknown }>>`
+            SELECT t.id AS "tripId", t."createdAt" AS "tripCreatedAt", t."driverName",
+                   (stop.ordinality - 1)::int AS "stopIndex", (ret.ordinality - 1)::int AS "returnIndex",
+                   ret.value AS "returnItem"
+            FROM "Trip" t
+            CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t."restaurants"::jsonb, '[]'::jsonb)) WITH ORDINALITY AS stop(value, ordinality)
+            CROSS JOIN LATERAL jsonb_array_elements(COALESCE(stop.value->'returns', '[]'::jsonb)) WITH ORDINALITY AS ret(value, ordinality)
+            LEFT JOIN "OrderLine" ol ON ol.id = ret.value->>'orderLineId'
+            WHERE ret.value->>'orderId' = ${order.id}
+               OR ol."orderId" = ${order.id}
+               OR (jsonb_array_length(COALESCE(stop.value->'orderIds', '[]'::jsonb)) = 1 AND stop.value->'orderIds' @> to_jsonb(ARRAY[${order.id}]::text[]))
+            ORDER BY t."createdAt" DESC, t.id, stop.ordinality, ret.ordinality
+          `,
+        ])
+        const canonicalIds = new Set(linked.map(item => item.id))
+        const legacy = legacyRows.flatMap(row => {
+          const item = (typeof row.returnItem === 'string' ? JSON.parse(row.returnItem) : row.returnItem) as Record<string, unknown> | null
+          if (!item || (typeof item.id === 'string' && canonicalIds.has(item.id))) return []
+          const legacyKey = `${row.tripId}-${row.stopIndex}-${row.returnIndex}`
+          return [{
+            id: typeof item.id === 'string' ? item.id : legacyKey,
+            legacyKey,
+            source: 'trip' as const,
+            productName: String(item.productName ?? item.actualReturnedProductName ?? '—'),
+            quantity: Number(item.quantity ?? 0),
+            status: String(item.status ?? 'PENDING_REVIEW'),
+            createdAt: typeof item.createdAt === 'string' ? item.createdAt : row.tripCreatedAt.toISOString(),
+            actionType: item.actionType === 'exchange' ? 'exchange' as const : 'return' as const,
+            reason: typeof item.reason === 'string' ? item.reason : '',
+            tripId: row.tripId,
+            driverName: row.driverName ?? '',
+          }]
+        })
+        return { linked: [...linked.map(item => ({ ...item, source: 'order_return' as const })), ...legacy].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) }
+      })() : Promise.resolve(undefined),
+    ])
     const enrichedOrder = {
       ...orderWithoutCommission,
       ...(invoiceData ? { invoiceData } : {}),
+      ...(returnData ? { returnData } : {}),
       // 只读展示兼容层：salesUser 关联展平成 salesman 字符串,方便旧的只读页面继续显示业务员姓名
       salesman: order.salesUser?.name ?? null,
       // SSOT(P0-1): 调度归属显示由所属 wave 派生

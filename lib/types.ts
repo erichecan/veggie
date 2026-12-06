@@ -596,6 +596,9 @@ export interface ReturnItem {
   /// 后者匹配会误命中前一条。历史遗留记录（此字段上线前提交的）没有 id，
   /// 相关接口对缺 id 的旧记录仍按 productId+status 兜底匹配。
   id?: string
+  /** Original array positions for deep links to historical Trip JSON rows. */
+  _sourceStopIndex?: number
+  _sourceArrayIndex?: number
   productId: string
   orderLineId?: string
   orderId?: string

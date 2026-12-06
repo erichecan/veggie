@@ -64,6 +64,16 @@ export async function allocateCreditNoteToInvoice(
   if (amount > remaining + EPS) {
     throw Object.assign(new Error(`抵扣超额：贷记单剩余 €${remaining.toFixed(2)}，本次 €${amount.toFixed(2)}`), { status: 400 })
   }
+  if (cn.unbilledOrderCredit) {
+    const funding = await db.payment.findMany({
+      where: { creditNoteId: cn.id, source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } },
+      select: { source: true, amount: true },
+    })
+    const availableFunds = round2(funding.reduce((sum: number, row: { source: string; amount: unknown }) => sum + (row.source === 'CREDIT_NOTE_RECEIVED' ? toNum(row.amount) : -toNum(row.amount)), 0))
+    if (amount > availableFunds + EPS) {
+      throw Object.assign(new Error(`司机已核实的客户信用额为 €${Math.max(0, availableFunds).toFixed(2)}，本次抵扣金额超出可用余额`), { status: 409 })
+    }
+  }
   await db.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${params.invoiceId} FOR UPDATE`
   const invoice = await db.invoice.findUnique({
     where: { id: params.invoiceId },
@@ -145,6 +155,16 @@ export async function refundCreditNote(
   if (linkedReturn) throw Object.assign(new Error('退货贷记单用于抵扣客户应收，不能退款'), { status: 409 })
   if (amount > remaining + EPS) {
     throw Object.assign(new Error(`退款超额：贷记单剩余 €${remaining.toFixed(2)}，本次 €${amount.toFixed(2)}`), { status: 400 })
+  }
+  if (cn.unbilledOrderCredit) {
+    const funding = await db.payment.findMany({
+      where: { creditNoteId: cn.id, source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } },
+      select: { source: true, amount: true },
+    })
+    const availableFunds = round2(funding.reduce((sum: number, row: { source: string; amount: unknown }) => sum + (row.source === 'CREDIT_NOTE_RECEIVED' ? toNum(row.amount) : -toNum(row.amount)), 0))
+    if (amount > availableFunds + EPS) {
+      throw Object.assign(new Error(`司机已核实的客户信用额为 €${Math.max(0, availableFunds).toFixed(2)}，本次退款金额超出可用余额`), { status: 409 })
+    }
   }
   const allocation = await db.creditNoteAllocation.create({
     data: {

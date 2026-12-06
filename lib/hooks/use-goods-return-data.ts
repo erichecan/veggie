@@ -29,7 +29,16 @@ export function useGoodsReturnData(isEn: boolean) {
       const allReturns = returnsData.returns ?? []
       // Canonical driver/manual records share one warehouse/sales dialog. JSON is legacy only.
       const canonicalIds = new Set(allReturns.map(row => row.id))
-      for (const trip of tripRows) for (const stop of trip.restaurants) stop.returns = (stop.returns ?? []).filter(row => !row.id || !canonicalIds.has(row.id))
+      for (const trip of tripRows) {
+        trip.restaurants = (trip.restaurants ?? []).map((stop, stopIndex) => ({
+          ...stop,
+          returns: (stop.returns ?? []).map((row, rowIndex) => ({
+            ...row,
+            _sourceStopIndex: stopIndex,
+            _sourceArrayIndex: rowIndex,
+          })).filter(row => !row.id || !canonicalIds.has(row.id)),
+        }))
+      }
       setTrips(tripRows)
       setOrderReturns(allReturns)
     } catch (e) {

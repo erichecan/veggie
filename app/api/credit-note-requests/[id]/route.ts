@@ -8,7 +8,7 @@ import { round2, toNum } from '@/lib/decimal-helpers'
 import { writeLog } from '@/lib/action-log'
 import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
 
-type RequestLine = { orderLineId?: string; sourceReturnId?: string; productId: string; productName: string; quantity: number; unitPrice: number; taxRate: number; discountAmount: number; subtotalExTax: number; taxAmount: number; subtotalIncTax: number; reason: string }
+type RequestLine = { orderLineId?: string; sourceReturnId?: string; productId: string; productName: string; quantity: number; unitPrice: number; taxRate: number; amountSemantics?: string; creditAmountIncTax?: number; creditAmountExTax?: number; adjustedUnitPriceExTax?: number; discountAmount?: number; subtotalExTax: number; taxAmount: number; subtotalIncTax: number; reason: string }
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return withAuth(req, async user => {

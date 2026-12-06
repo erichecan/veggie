@@ -45,6 +45,7 @@ interface CreditNote {
   totalIncTax: number
   /** 剩余可抵扣/退款（20261014 L1） */
   amountRemaining?: number
+  amountFunded?: number
   status: CnStatus
   notes?: string | null
   lines: CreditNoteLine[]
@@ -263,8 +264,10 @@ export default function CreditNotesPage() {
                   <td className="px-4 py-3 text-gray-800">{cn.customerName}</td>
                   <td className="px-4 py-3 text-xs">{cn.sourceInvoice ? <a className="font-mono text-[#714B67] hover:underline" href={`${prefix}/classic/finance/invoices/${cn.sourceInvoice.id}`} onClick={e => e.stopPropagation()}>{cn.sourceInvoice.name}</a> : cn.unbilledOrderCredit ? (isEn ? 'Customer credit' : '客户信用额') : '—'}</td>
                   <td className="px-4 py-3 text-center">
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLOR[cn.status]}`}>
-                      {STATUS_LABEL[cn.status]}
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${cn.unbilledOrderCredit && cn.status === 'CONFIRMED' && Number(cn.amountFunded ?? 0) + 0.005 < Number(cn.totalIncTax) ? 'bg-amber-100 text-amber-800' : STATUS_COLOR[cn.status]}`}>
+                      {cn.unbilledOrderCredit && cn.status === 'CONFIRMED' && Number(cn.amountFunded ?? 0) + 0.005 < Number(cn.totalIncTax)
+                        ? (isEn ? 'Awaiting collection' : '待收款核实')
+                        : STATUS_LABEL[cn.status]}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right font-semibold text-gray-900">€{Number(cn.totalIncTax).toFixed(2)}</td>

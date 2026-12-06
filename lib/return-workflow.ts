@@ -127,14 +127,6 @@ export async function hasPostedReturnInvoice(tx: Tx, orderId: string) {
 export async function confirmReturnCredit(tx: Tx, id: string, userId: string) {
   const existing = await tx.creditNote.findUnique({ where: { id }, include: { lines: true } })
   if (!existing) returnError('贷记单不存在', 404)
-  if (existing.unbilledOrderCredit) {
-    const receipts = await tx.payment.findMany({
-      where: { creditNoteId: id, source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } },
-      select: { source: true, amount: true },
-    })
-    const funded = round2(receipts.reduce((sum, row) => sum + (row.source === 'CREDIT_NOTE_RECEIVED' ? toNum(row.amount) : -toNum(row.amount)), 0))
-    if (funded + 0.005 < toNum(existing.totalIncTax)) returnError('需先核实司机实收款；仅当实收高于净发票应收时才能确认这张客户信用额', 409)
-  }
   const sourceInvoice = existing.unbilledOrderCredit ? null : await resolveCreditNoteSourceInvoice(tx, existing.customerId, existing.lines)
   if (hasCreditNoteOrderSource(existing.lines) && !sourceInvoice && !existing.unbilledOrderCredit) {
     returnError(UNLINKED_ORDER_CREDIT_ERROR)

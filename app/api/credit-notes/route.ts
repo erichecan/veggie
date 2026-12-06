@@ -44,7 +44,10 @@ export async function GET(req: Request) {
 
     const creditNotes = await prisma.creditNote.findMany({
       where,
-      include: { lines: { orderBy: { sequence: 'asc' } }, sourceInvoice: { select: { id: true, name: true } } },
+      include: {
+        lines: { orderBy: { sequence: 'asc' } }, sourceInvoice: { select: { id: true, name: true } },
+        payments: { where: { source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } }, select: { source: true, amount: true } },
+      },
       orderBy: { createdAt: 'desc' },
     })
     // Recover a display link for legacy notes whose invoice relation was never saved.
@@ -85,7 +88,13 @@ export async function GET(req: Request) {
       sourceInvoice: c.sourceInvoice ?? recoveredInvoiceByNote.get(c.id) ?? null,
       lines: c.lines.map(line => ({ ...line, sourceOrderCode: line.sourceOrderId ? orderCodeById.get(line.sourceOrderId) ?? null : null })),
       amountAllocated: round2(used.get(c.id) ?? 0),
-      amountRemaining: round2(toNum(c.totalIncTax) - (used.get(c.id) ?? 0)),
+      amountFunded: Math.max(0, round2(c.payments.reduce((sum, payment) => sum + (payment.source === 'CREDIT_NOTE_RECEIVED' ? toNum(payment.amount) : 0), 0))),
+      amountRemaining: c.unbilledOrderCredit
+        ? Math.max(0, Math.min(
+          round2(toNum(c.totalIncTax) - (used.get(c.id) ?? 0)),
+          round2(c.payments.reduce((sum, payment) => sum + (payment.source === 'CREDIT_NOTE_RECEIVED' ? toNum(payment.amount) : -toNum(payment.amount)), 0)),
+        ))
+        : round2(toNum(c.totalIncTax) - (used.get(c.id) ?? 0)),
     }))))
   } catch (error) {
     console.error('[GET /api/credit-notes]', error)

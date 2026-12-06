@@ -69,7 +69,7 @@ export function flattenTripReturns(trips: Trip[]): FlatReturn[] {
         const ret = rest.returns[ei] as CanonicalReturnItem & Record<string, unknown>
         rows.push({
           ...ret,
-          id: `${trip.id}-${ri}-${ei}`,
+          id: `${trip.id}-${ret._sourceStopIndex ?? ri}-${ret._sourceArrayIndex ?? ei}`,
           returnId: ret.id,
           tripId: trip.id,
           tripCreatedAt: trip.createdAt,
