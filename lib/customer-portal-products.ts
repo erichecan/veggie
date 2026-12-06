@@ -116,6 +116,19 @@ export interface CustomerProductCard {
 }
 
 /**
+ * Some legacy products have their Chinese portal name saved in Sale Description
+ * instead of the dedicated websiteName field. Keep values that look like pack
+ * specifications (for example 24x75g) in the spec row, and promote plain Chinese
+ * names such as “W90钢丝球” to the Chinese-name row until they are explicitly
+ * maintained in websiteName.
+ */
+function isLegacyChinesePortalName(value: string | null | undefined): boolean {
+  const text = value?.trim()
+  if (!text || !/[\u3400-\u9fff]/.test(text)) return false
+  return !/\d\s*(?:kg|g|mg|ml|l|pc|pcs|pkt|case|pack|×|\*)/i.test(text)
+}
+
+/**
  * 批量把 Product 行算成客户专属价卡片。products 需带 uom 关联（见 ProductRowWithUom）。
  */
 export async function buildCustomerProductCards(
@@ -196,11 +209,20 @@ export async function buildCustomerProductCards(
       })
     }
 
+    const explicitWebsiteName = p.websiteName?.trim() || null
+    const legacyChinesePortalName = !explicitWebsiteName && isLegacyChinesePortalName(p.saleDescription)
+      ? p.saleDescription?.trim() || null
+      : null
+
     return {
       id: p.id,
       name: p.name,
-      nameZh: p.websiteName?.trim() || null,
-      spec: lineDescription({ name: p.name, saleDescription: p.saleDescription, spec: p.spec }),
+      nameZh: explicitWebsiteName || legacyChinesePortalName,
+      spec: lineDescription({
+        name: p.name,
+        saleDescription: legacyChinesePortalName ? null : p.saleDescription,
+        spec: p.spec,
+      }),
       images: p.images,
       uomId: baseUomId,
       uomName: p.uom?.name ?? null,

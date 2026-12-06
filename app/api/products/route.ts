@@ -236,6 +236,9 @@ export async function POST(req: Request) {
       const product = await prisma.product.create({
         data: {
           ...data,
+          websiteName: data.websiteName == null || String(data.websiteName).trim() === ''
+            ? null
+            : String(data.websiteName).trim().slice(0, 200),
           status: data.status?.toUpperCase() ?? 'ACTIVE',
           // 商品详情页新建流程的 tmpl.type 是小写('product'/'consu'/'service')，枚举必须大写。
           type: data.type !== undefined ? String(data.type).toUpperCase() : undefined,

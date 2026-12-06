@@ -10,7 +10,7 @@ import { ruleChangesToLogChanges } from '@/lib/pricelist-diff'
 
 const PRODUCT_TRACKED_FIELDS = [
   'name', 'internalRef', 'listPrice', 'standardPrice', 'qtyOnHand',
-  'active', 'categoryId', 'customerTaxRate', 'commissionPrice', 'status',
+  'active', 'categoryId', 'customerTaxRate', 'commissionPrice', 'status', 'websiteName',
   'variantAttributes', 'images', 'weight', 'safetyStockMin', 'websiteAvailability',
 ]
 const PRODUCT_WRITABLE_FIELDS = new Set([
@@ -82,6 +82,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           // data.internalRef 是 null(字段本来是空的，前端整对象回传)时不能走 String(null)，
           // 那会把字面字符串 "null" 写进数据库——见 product-templates/[id]/route.ts 同款修复。
           internalRef: data.internalRef === undefined ? undefined : (data.internalRef == null || String(data.internalRef).trim() === '' ? null : String(data.internalRef).trim().slice(0, 100)),
+          websiteName: data.websiteName === undefined ? undefined : (data.websiteName == null || String(data.websiteName).trim() === '' ? null : String(data.websiteName).trim().slice(0, 200)),
           status: data.status === undefined ? undefined : String(data.status).toUpperCase() as 'ACTIVE' | 'DRAFT' | 'ARCHIVED',
           // ⛔ 20260825 合表重构遗留 bug：商品详情页把 tmpl.type 标准化成小写显示('product'/'consu'/'service')，
           // 保存时整对象回传，这里原来没跟 status 一样转大写 —— Prisma 枚举校验直接 500，

@@ -67,21 +67,19 @@ export function ProductGrid({
                     )}
                   </div>
                 )}
-                <h3 className="font-medium text-sm">{p.name}</h3>
-                {p.nameZh && <h3 className="font-medium text-sm">{p.nameZh}</h3>}
+                <h3 className="font-medium text-sm break-words">{p.name}</h3>
+                {p.nameZh && <h3 className="font-medium text-sm break-words">{p.nameZh}</h3>}
                 {(activeUnit?.spec || p.spec) && (
                   <p className="text-xs text-gray-400 mt-0.5">
                     {isEn ? 'Product Spec: ' : '产品规格：'}{activeUnit?.spec || p.spec}
                   </p>
                 )}
-                {(p.internalRef || ((!saleUoms || saleUoms.length === 1) && effectiveUomNameDisplay)) && (
+                {p.internalRef && (
                   <p className="text-xs text-gray-400 mt-0.5">
                     {p.internalRef}
-                    {p.internalRef && (!saleUoms || saleUoms.length === 1) && effectiveUomNameDisplay ? ' · ' : ''}
-                    {(!saleUoms || saleUoms.length === 1) && (effectiveUomNameDisplay || (isEn ? 'unit' : '个'))}
                   </p>
                 )}
-                {saleUoms && saleUoms.length > 1 && (
+                {saleUoms && saleUoms.length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={isEn ? `Choose a size for ${p.name}` : `选择${p.name}的包装规格`}>
                     {saleUoms.map((u) => {
                       const selected = u.uomId === activeUnit?.uomId
@@ -101,7 +99,13 @@ export function ProductGrid({
                       )
                     })}
                   </div>
-                )}
+                ) : effectiveUomNameDisplay ? (
+                  <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={isEn ? `Sales unit for ${p.name}` : `${p.name}销售单位`}>
+                    <span aria-current="true" className="inline-flex min-h-9 items-center rounded-md border border-green-800 bg-green-800 px-3 py-1.5 text-xs font-medium text-white">
+                      {effectiveUomNameDisplay}
+                    </span>
+                  </div>
+                ) : null}
                 {showMoqDemo && (
                   <p className="text-xs text-amber-600 mt-1 border border-dashed border-amber-300 bg-amber-50 rounded px-2 py-0.5 inline-block">
                     {isEn ? '[Prototype] Min order: 5 units' : '【原型演示】最小起订 5 件'}
