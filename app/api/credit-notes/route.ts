@@ -8,6 +8,7 @@ import { prisma } from '@/lib/db'
 import { withAuth } from '@/lib/auth'
 import { writeLog } from '@/lib/action-log'
 import { serializeApi } from '@/lib/api-serializer'
+import { currentCreditNoteDate } from '@/lib/finance/credit-note-date'
 import { toNum, round2 } from '@/lib/decimal-helpers'
 import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
 import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
@@ -211,7 +212,7 @@ export async function POST(req: Request) {
             name,
             customerId,
             customerName,
-            creditDate: today,
+            creditDate: currentCreditNoteDate(today),
             createdAt: today,
             currency,
             subtotalExTax,

@@ -10,6 +10,7 @@ import { toNum, round2 } from '@/lib/decimal-helpers'
 import { suggestInvoicesForCreditNote } from '@/lib/finance/credit-note-allocation'
 import { hasCreditNoteOrderSource, resolveCreditNoteSourceInvoice, UNLINKED_ORDER_CREDIT_ERROR } from '@/lib/finance/credit-note-source'
 import { returnError } from '@/lib/return-invoice-guard'
+import { parseCreditNoteDate, validateCreditNoteDate } from '@/lib/finance/credit-note-date'
 
 /**
  * P0-3: CreditNote CRUD — single record
@@ -86,7 +87,7 @@ export async function PUT(
 
       const existing = await prisma.creditNote.findUnique({
         where: { id },
-        include: { lines: true },
+        include: { lines: true, sourceInvoice: { select: { invoiceDate: true } } },
       })
       if (!existing) return NextResponse.json({ error: '退款单不存在' }, { status: 404 })
 
@@ -125,7 +126,14 @@ export async function PUT(
       }
 
       if (data.creditDate !== undefined) {
-        return NextResponse.json({ error: '贷记单日期固定为申请创建时间，不可修改' }, { status: 400 })
+        if (String(existing.status) !== 'DRAFT') {
+          return NextResponse.json({ error: '贷记单确认后日期已锁定，不能修改' }, { status: 400 })
+        }
+        const creditDate = parseCreditNoteDate(data.creditDate)
+        if (!creditDate) return NextResponse.json({ error: '贷记单日期格式无效，请选择有效日期' }, { status: 400 })
+        const dateError = validateCreditNoteDate(creditDate, new Date(), existing.sourceInvoice?.invoiceDate)
+        if (dateError) return NextResponse.json({ error: dateError }, { status: 400 })
+        updateData.creditDate = creditDate
       }
 
       // 仅 DRAFT 状态允许修改行项
@@ -223,6 +231,11 @@ export async function PUT(
               include: { lines: { orderBy: { sequence: 'asc' } } },
             })
           }
+          const sourceInvoiceDate = sourceInvoice
+            ? await tx.invoice.findUnique({ where: { id: sourceInvoice.id }, select: { invoiceDate: true } })
+            : null
+          const accountingDateError = validateCreditNoteDate(u.creditDate, new Date(), sourceInvoiceDate?.invoiceDate)
+          if (accountingDateError) returnError(accountingDateError)
           if (!u.unbilledOrderCredit) await postCreditNoteToJournal(
             tx as never,
             { id: u.id, name: u.name, customerId: u.customerId, subtotalExTax: u.subtotalExTax, totalTax: u.totalTax, totalIncTax: u.totalIncTax },
