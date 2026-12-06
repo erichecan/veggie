@@ -2,6 +2,7 @@
 import { apiRouteErrorResponse } from '@/lib/api-route-error'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { currentCreditNoteDate } from '@/lib/finance/credit-note-date'
 import { withAuth } from '@/lib/auth'
 import { writeLog } from '@/lib/action-log'
 import { serializeApi } from '@/lib/api-serializer'
@@ -316,8 +317,9 @@ export async function POST(req: Request) {
               name,
               customerId,
               customerName: data.customerName,
-              // Backfill credits use the return request's timestamp, not the later accounting generation time.
-              creditDate: new Date(Math.min(...invoiceLines.map(line => line.requestDate.getTime()))),
+              // This credit note is created and posted now; historical return timestamps
+              // remain on their source records and must not shift its accounting year.
+              creditDate: currentCreditNoteDate(),
               currency: 'EUR',
               subtotalExTax,
               totalTax: 0,

@@ -4,6 +4,7 @@ import { withAuth } from '@/lib/auth'
 import { serializeApi } from '@/lib/api-serializer'
 import { writeLog } from '@/lib/action-log'
 import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
+import { currentCreditNoteDate } from '@/lib/finance/credit-note-date'
 
 /** Create a blank editable credit-note draft linked to a posted invoice for reference. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             name,
             customerId: invoice.customerId,
             customerName: invoice.customerName,
-            creditDate: date,
+            creditDate: currentCreditNoteDate(date),
             createdAt: date,
             currency: 'EUR',
             subtotalExTax: 0,

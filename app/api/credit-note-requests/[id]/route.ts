@@ -7,6 +7,7 @@ import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { writeLog } from '@/lib/action-log'
 import { resolveCreditNoteSourceInvoice } from '@/lib/finance/credit-note-source'
+import { currentCreditNoteDate } from '@/lib/finance/credit-note-date'
 
 type RequestLine = { orderLineId?: string; sourceReturnId?: string; productId: string; productName: string; quantity: number; unitPrice: number; taxRate: number; amountSemantics?: string; creditAmountIncTax?: number; creditAmountExTax?: number; adjustedUnitPriceExTax?: number; discountAmount?: number; subtotalExTax: number; taxAmount: number; subtotalIncTax: number; reason: string }
 
@@ -74,7 +75,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         const note = await tx.creditNote.create({
           data: {
             name, customerId: request.customerId, customerName: request.customerName,
-            creditDate: request.requestDate, currency: 'EUR', subtotalExTax, totalTax,
+            // The credit note's accounting date is the date Finance approves it;
+            // the original request timestamp remains available on the request record.
+            creditDate: currentCreditNoteDate(now), currency: 'EUR', subtotalExTax, totalTax,
             totalIncTax: round2(subtotalExTax + totalTax), status: 'DRAFT',
             sourceInvoiceId, unbilledOrderCredit: !sourceInvoice, createdBy: user.userId,
             notes: `销售申请 ${request.name}：${request.reason}`,

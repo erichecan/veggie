@@ -1,6 +1,7 @@
 import { recomputeInvoiceBalance } from '@/lib/finance/invoice-balance'
 import { Prisma } from '@/lib/generated/prisma/client'
 import { round2, toNum } from '@/lib/decimal-helpers'
+import { currentCreditNoteDate } from '@/lib/finance/credit-note-date'
 import { creditNoteNumberPrefix, nextSequenceName } from '@/lib/sequence-number'
 import { UNINVOICED_RETURN_CREDIT_ERROR } from '@/lib/finance/credit-note-source'
 import { applyReturnOrderLineReduction } from '@/lib/returns-engine'
@@ -265,7 +266,7 @@ export async function createDraftCreditNotesForReturns(
         name,
         customerId,
         customerName: rows[0].customerName,
-        creditDate: today,
+        creditDate: currentCreditNoteDate(today),
         currency: 'EUR',
         subtotalExTax,
         totalTax,
