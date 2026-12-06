@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { apiGet, apiPost } from '@/lib/api'
+import { Camera, ImagePlus } from 'lucide-react'
 
 interface CandidateOrder {
   id: string
@@ -44,6 +45,8 @@ export function DriverReturnRegistration({ isEn }: { isEn: boolean }) {
   const [reason, setReason] = useState('')
   const [lateNote, setLateNote] = useState('')
   const [photo, setPhoto] = useState('')
+  const [photoName, setPhotoName] = useState('')
+  const photoInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [searching, setSearching] = useState(false)
 
@@ -59,6 +62,7 @@ export function DriverReturnRegistration({ isEn }: { isEn: boolean }) {
       setOrderId(rows[0]?.id ?? '')
       setLineId('')
       setPhoto('')
+      setPhotoName('')
       if (!rows.length) toast.info(isEn ? 'No returnable orders found for this customer' : '没有找到本人可登记退货的订单')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isEn ? 'Search failed' : '查询订单失败'))
@@ -80,7 +84,7 @@ export function DriverReturnRegistration({ isEn }: { isEn: boolean }) {
         lateReportNote: lateNote.trim() || undefined,
       })
       toast.success(isEn ? 'Return submitted for warehouse verification' : '退货已提交，等待仓库核实')
-      setOrders([]); setOrderId(''); setLineId(''); setQuantity('1'); setReason(''); setLateNote(''); setPhoto('')
+      setOrders([]); setOrderId(''); setLineId(''); setQuantity('1'); setReason(''); setLateNote(''); setPhoto(''); setPhotoName('')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isEn ? 'Registration failed' : '登记失败'))
     } finally {
@@ -121,13 +125,24 @@ export function DriverReturnRegistration({ isEn }: { isEn: boolean }) {
             <input value={lateNote} onChange={event => setLateNote(event.target.value)} maxLength={500} className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 text-sm" />
           </label>}
           <label className="text-xs font-medium text-gray-600 sm:col-span-2">{isEn ? 'Evidence photo (required)' : '现场照片（必填）'}
-            <input type="file" accept="image/*" capture="environment" onChange={async event => {
+            <input ref={photoInput} type="file" accept="image/*" capture="environment" onChange={async event => {
               const file = event.target.files?.[0]
-              event.target.value = ''
               if (!file) return
-              try { setPhoto(await compressPhoto(file)) } catch (error) { toast.error(error instanceof Error ? error.message : '照片处理失败') }
-            }} className="mt-1 block w-full text-sm" />
-            {photo && <img src={photo} alt={isEn ? 'Return evidence' : '退货现场照片'} className="mt-2 h-16 w-16 rounded border object-cover" />}
+              try {
+                setPhoto(await compressPhoto(file))
+                setPhotoName(file.name)
+              } catch (error) { toast.error(error instanceof Error ? error.message : '照片处理失败') }
+              finally { event.target.value = '' }
+            }} className="sr-only" tabIndex={-1} aria-hidden="true" />
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => photoInput.current?.click()}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-orange-300 bg-orange-50 px-4 text-sm font-semibold text-orange-900 hover:bg-orange-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700">
+                {photo ? <Camera size={19} aria-hidden="true" /> : <ImagePlus size={19} aria-hidden="true" />}
+                {photo ? (isEn ? 'Retake / change photo' : '重新拍照 / 更换照片') : (isEn ? 'Take photo / choose from library' : '拍照 / 从相册选择')}
+              </button>
+              {photoName && <span className="max-w-full truncate text-xs text-gray-600" aria-live="polite">{photoName}</span>}
+            </div>
+            {photo && <img src={photo} alt={isEn ? 'Return evidence' : '退货现场照片'} className="mt-2 h-20 w-20 rounded-lg border border-gray-200 object-cover" />}
           </label>
           <button type="button" onClick={submit} disabled={busy} className="min-h-12 rounded-lg bg-orange-700 px-4 font-semibold text-white disabled:opacity-50 sm:col-span-2">{busy ? (isEn ? 'Submitting…' : '提交中…') : (isEn ? 'Register return' : '登记退货')}</button>
         </>}
