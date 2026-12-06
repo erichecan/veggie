@@ -432,11 +432,13 @@ export default function ClassicInvoicesPage() {
     }
     setSageExporting(true)
     try {
-      await downloadAuthedFile('/api/invoices/sage-export', 'Sage_Invoices.csv', {
+      const exported = await downloadAuthedFile('/api/invoices/sage-export', 'Sage_Invoices.csv', {
         method: 'POST',
         body: { invoiceIds: selectedInvoices.map(inv => inv.id) },
       })
-      toast.success(isEn ? `${selectedInvoices.length} Sage invoice(s) exported` : `已导出所选 ${selectedInvoices.length} 张 Sage 发票`)
+      toast.success(isEn
+        ? `${selectedInvoices.length} Sage invoice(s) exported · Batch ${exported.sageBatchNumber ?? 'created'}`
+        : `已导出所选 ${selectedInvoices.length} 张 Sage 发票 · 批次 ${exported.sageBatchNumber ?? '已创建'}`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isEn ? 'Sage export failed' : 'Sage 导出失败'))
     } finally {

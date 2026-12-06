@@ -2029,6 +2029,30 @@ model Statement {
   @@index([periodStart])
 }
 
+/// Immutable record of a file exported for Sage and its reconciliation lifecycle.
+model SageExportBatch {
+  id             String   @id @default(cuid())
+  batchNumber    String   @unique
+  entityType     String
+  status         String   @default("EXPORTED")
+  fileName       String
+  rowCount       Int
+  netAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  taxAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  grossAmount    Decimal  @default(0) @db.Decimal(14, 2)
+  recordIds      String[]
+  snapshot       Json
+  createdById    String
+  createdByName  String?
+  createdAt      DateTime @default(now())
+  importedAt     DateTime?
+  reconciledAt   DateTime?
+  notes          String?
+
+  @@index([entityType, createdAt])
+  @@index([status, createdAt])
+}
+
 /// 贷记单 / Credit Note（支持原发票贷记及未开票订单的客户信用额）
 model CreditNote {
   id            String                 @id @default(cuid())
