@@ -1123,6 +1123,28 @@ export default function ClassicProductDetailPage() {
             </Section>
           )}
 
+          <Section title={isEn ? 'Customer Portal Display' : '客户门户显示'}>
+            <div className="max-w-3xl">
+              <label htmlFor="website-name" className="block text-sm font-medium text-gray-700">
+                {isEn ? 'Chinese product name' : '中文商品名称'}
+              </label>
+              <input
+                id="website-name"
+                value={tmpl.websiteName ?? ''}
+                onChange={event => setField('websiteName', event.target.value)}
+                disabled={!editMode}
+                maxLength={200}
+                placeholder={isEn ? 'Optional name shown below the English name' : '选填，显示在英文商品名下方'}
+                className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-600"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                {isEn
+                  ? 'Shown as the second line on customer portal product cards. Product specification and sales unit are displayed separately.'
+                  : '在客户门户商品卡片中显示为第二行；产品规格和销售单位分别显示。'}
+              </p>
+            </div>
+          </Section>
+
           <Section title="Sale Description">
             {editMode ? (
               <textarea
