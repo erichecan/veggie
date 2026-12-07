@@ -1,7 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import Link from 'next/link'
-import ReceiptManifestBoard from '@/components/accounting/ReceiptManifestBoard'
 import { useLocale } from 'next-intl'
 import { routing } from '@/i18n/routing'
 import { apiGet, apiPost } from '@/lib/api'
@@ -428,7 +427,6 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
 
   return (
     <div className="space-y-4">
-      <ReceiptManifestBoard onReconciled={load} />
       <div className="grid grid-cols-6 gap-3">
         <StatCard label="未核销合计" value={openCount} sub={s ? `€${s.openAmount.toFixed(2)}${s.oldestDays ? ` · 最久 ${s.oldestDays} 天` : ''}` : undefined} urgent={openCount > 0} active={activeCard === 'open'} onClick={() => applyCardFilter('open')} testId="card-open" />
         <StatCard label="未回" value={s?.pending ?? 0} urgent={(s?.pending ?? 0) > 0} active={activeCard === 'pending'} onClick={() => applyCardFilter('pending')} testId="card-pending" />

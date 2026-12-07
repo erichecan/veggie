@@ -64,6 +64,8 @@ export async function POST(req: Request) {
       const source = String(data.source ?? 'CASH').toUpperCase()
       const amount = round2(Number(data.amount))
       const requestedCode = String(data.paymentJournalCode ?? '').trim().toUpperCase()
+      const paidAt = data.paidAt ? new Date(data.paidAt) : new Date()
+      if (!Number.isFinite(paidAt.getTime())) return NextResponse.json({ error: '收款日期无效' }, { status: 400 })
       const requestedMethod = String(data.method ?? 'transfer').toLowerCase()
       const journalConfig = requestedCode
         ? paymentJournalByCode(requestedCode)
@@ -94,7 +96,7 @@ export async function POST(req: Request) {
           amount,
           method,
           paymentJournalId: paymentJournal.id,
-          paidAt: data.paidAt ? new Date(data.paidAt) : undefined,
+          paidAt,
           note: data.note ? String(data.note).trim().slice(0, 500) : null,
           actor: { userId: user.userId, name: user.name, email: user.email },
         }))
@@ -135,7 +137,7 @@ export async function POST(req: Request) {
               amount: appliedAmount,
               paymentJournalId: paymentJournal.id,
               method,
-              paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
+              paidAt,
               note: data.note ? String(data.note).trim().slice(0, 500) : null,
               createdBy: user.name ?? user.email,
             },

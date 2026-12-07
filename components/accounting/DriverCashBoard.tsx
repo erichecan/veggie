@@ -17,9 +17,8 @@ function dmy(day: string): string {
 }
 
 /**
- * 会计核销页「钱」板块：按「司机 × 送货日」汇总司机手机报告的实收，会计核对后
- * 点「确认」——这一步会真正入账（生成 Payment、核销发票），所以做成两次点击才
- * 生效，且不提供撤销：写错了要走人工冲正，不是这个按钮的事（DEV-PLAN 20260924 风险点 1）。
+ * 会计核销页第 3 步：汇总第一步登记的逐单实收，按「司机 × 送货日」生成 Payment 并核销发票。
+ * 确认前需二次点击生效，入账后不能撤销，差错需人工冲正。
  * 20261021 起跨天：前几天没确认的一直列着，24 小时内刚确认的也留着看（lib/accounting/driver-cash.ts）。
  */
 export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: string) => void }) {
@@ -74,8 +73,8 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
   return (
     <div className="bg-white rounded border border-gray-200 shadow-sm overflow-hidden">
       <div className="px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center flex-wrap gap-x-3 gap-y-1">
-        <span className="font-semibold text-gray-700 text-sm">💰 钱 · 司机实收核对</span>
-        <span className="text-xs text-gray-400">司机手机报告是实收来源，订单金额只作参考；补齐所有回单并核对纸质凭据后确认，确认即入账</span>
+        <span className="font-semibold text-gray-700 text-sm">💰 按第一步的逐单点收记录入账</span>
+        <span className="text-xs text-gray-500">此处展示司机 × 配送日汇总；确认后按客户/订单分配到发票，无需重复点数或登记收款方式</span>
         {s && s.pendingGroups > 0 && (
           <span className="ml-auto text-xs font-medium text-red-600" data-testid="cash-pending-summary">
             待确认 {s.pendingGroups} 笔 · 现金 €{s.pendingCash.toFixed(2)} · 转账 €{s.pendingTransfer.toFixed(2)}{s.oldestDays > 0 ? ` · 最早 ${s.oldestDays} 天前` : ''}
@@ -129,11 +128,11 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                     <span className="text-xs text-gray-400">{d.orderCount} 单</span>
                     {!d.confirmed && (
                       <span className={`text-xs ${d.unreportedOrderCount ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
-                        司机报告实收 · 订单参考 €{d.expectedTotal.toFixed(2)}
+                        第一步逐单实收 · 订单应收 €{d.expectedTotal.toFixed(2)}
                         {d.unreportedOrderCount === 0 && Math.abs(d.total - d.expectedTotal) > 0.009
                           ? ` · 差额 ${d.total > d.expectedTotal ? '+' : ''}€${(d.total - d.expectedTotal).toFixed(2)}`
                           : ''}
-                        {d.unreportedOrderCount > 0 ? ` · ${d.unreportedOrderCount} 单未完成手机回单` : ''}
+                        {d.unreportedOrderCount > 0 ? ` · ${d.unreportedOrderCount} 单未扫码/分类或仍需调整` : ''}
                       </span>
                     )}
                     {d.lateOrderCount > 0 && (
@@ -149,7 +148,7 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                         </span>
                       ) : isArmed ? (
                         <>
-                          <span className="text-xs text-red-600 font-medium">确定要确认 {dmy(d.businessDate)} {d.driverName} 的收款吗？入账后不可撤销</span>
+                          <span className="text-xs text-red-600 font-medium">按已登记的逐单记录核销并入账 {dmy(d.businessDate)} {d.driverName}？入账后不可撤销</span>
                           <button
                             onClick={() => confirm(d)}
                             disabled={isConfirming || d.unreportedOrderCount > 0}
@@ -169,13 +168,21 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                         </>
                       ) : (
                         <button
-                          onClick={() => setArmedKey(key)}
-                          disabled={d.unreportedOrderCount > 0}
+                          onClick={() => {
+                            if (d.unreportedOrderCount > 0) {
+                              setError(`暂不能确认 ${d.businessDate} ${d.driverName}：还有 ${d.unreportedOrderCount} 单未完成纸单扫码/分类，或仍标记为「需调整」。请先在上方逐单登记，再回来核对司机汇总。`)
+                              document.getElementById('receipt-manifest-board')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                              return
+                            }
+                            setError(null)
+                            setArmedKey(key)
+                          }}
                           className="px-3 py-1 text-white rounded text-xs font-medium"
                           style={{ background: ACCENT }}
                           data-testid="cash-confirm"
+                          title="核对逐单实收后进入入账确认"
                         >
-                          确认
+                            查看并确认入账
                         </button>
                       )}
                     </div>

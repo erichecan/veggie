@@ -63,6 +63,11 @@ const STATUS_COLOR: Record<Invoice['status'], string> = {
   superseded: 'bg-amber-100 text-amber-700',
 }
 
+function todayDateInput() {
+  const today = new Date()
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+}
+
 export default function ClassicInvoiceDetailPage() {
   const params = useParams()
   const router = useRouter()
@@ -81,11 +86,13 @@ export default function ClassicInvoiceDetailPage() {
   const [payAmount, setPayAmount] = useState('')
   const [payJournalCode, setPayJournalCode] = useState('BANK')
   const [payNote, setPayNote] = useState('')
+  const [payDate, setPayDate] = useState(todayDateInput)
   const [payBusy, setPayBusy] = useState(false)
   const [editingLines, setEditingLines] = useState(false)
   const [editLines, setEditLines] = useState<Array<Record<string, unknown>>>([])
   const [editBusy, setEditBusy] = useState(false)
   const [creditNoteBusy, setCreditNoteBusy] = useState(false)
+  const [invoiceDateBusy, setInvoiceDateBusy] = useState(false)
 
   async function load() {
     try {
@@ -112,14 +119,23 @@ export default function ClassicInvoiceDetailPage() {
 
   async function addPayment(amount: number) {
     if (!inv) return
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(payDate)) {
+      toast.error(isEn ? 'Please choose a payment date' : '请选择收款日期')
+      return
+    }
     if (!Number.isFinite(amount) || amount <= 0) {
       toast.error(isEn ? 'Please enter a valid payment amount' : '请输入有效的收款金额')
       return
     }
+    const selectedYear = Number(payDate.slice(0, 4))
+    const currentYear = new Date().getFullYear()
+    if (selectedYear !== currentYear && !window.confirm(isEn
+      ? `The payment date is outside the current financial year (${currentYear}). Keep this date?`
+      : `收款日期不属于当前财年（${currentYear}），可能录入有误。仍要使用 ${payDate} 吗？`)) return
     setPayBusy(true)
     try {
       await apiPost('/api/payments', {
-        invoiceId: inv.id, amount, paymentJournalCode: payJournalCode, note: payNote || undefined,
+        invoiceId: inv.id, amount, paymentJournalCode: payJournalCode, paidAt: `${payDate}T00:00:00.000Z`, note: payNote || undefined,
       })
       toast.success(isEn ? `Payment of €${amount.toFixed(2)} recorded` : `已登记收款 €${amount.toFixed(2)}`)
       setPayAmount(''); setPayNote('')
@@ -129,6 +145,18 @@ export default function ClassicInvoiceDetailPage() {
     } finally {
       setPayBusy(false)
     }
+  }
+
+  async function updateInvoiceDate(value: string) {
+    if (!inv || !value || value === (inv.invoiceDate ?? '').slice(0, 10)) return
+    setInvoiceDateBusy(true)
+    try {
+      const updated = await apiPut<Invoice>(`/api/invoices/${inv.id}`, { invoiceDate: value })
+      setInv({ ...inv, ...updated })
+      toast.success(isEn ? 'Invoice date updated' : '发票日期已更新')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isEn ? 'Date update failed' : '更新日期失败'))
+    } finally { setInvoiceDateBusy(false) }
   }
 
   async function handlePost() {
@@ -291,7 +319,14 @@ export default function ClassicInvoiceDetailPage() {
           </div>
           <div>
             <p className="text-xs text-gray-500 uppercase tracking-wide">{isEn ? 'Invoice Date' : '发票日期'}</p>
-            <p className="mt-1 text-gray-700">{formatDateOnly(inv.invoiceDate ?? inv.createdAt)}</p>
+            {inv.status === 'draft' && canEditInvoice ? <input
+              aria-label={isEn ? 'Invoice date' : '发票日期'}
+              type="date"
+              value={(inv.invoiceDate ?? inv.createdAt).slice(0, 10)}
+              disabled={invoiceDateBusy}
+              onChange={event => updateInvoiceDate(event.target.value)}
+              className="mt-1 rounded border border-gray-300 px-2 py-1 text-sm"
+            /> : <p className="mt-1 text-gray-700">{formatDateOnly(inv.invoiceDate ?? inv.createdAt)}</p>}
             <p className="mt-2 text-xs text-gray-500 uppercase tracking-wide">{isEn ? 'Created At' : '创建时间'}</p>
             <p className="mt-1 text-gray-700">{new Date(inv.createdAt).toLocaleString('en-GB')}</p>
           </div>
@@ -499,6 +534,13 @@ export default function ClassicInvoiceDetailPage() {
               onChange={e => setPayAmount(e.target.value)}
               placeholder={inv.amountDue.toFixed(2)}
               className="w-28 border border-amber-300 rounded px-2 py-1 text-sm"
+            />
+            <input
+              type="date"
+              value={payDate}
+              onChange={e => setPayDate(e.target.value)}
+              aria-label={isEn ? 'Payment date' : '收款日期'}
+              className="border border-amber-300 rounded px-2 py-1 text-sm"
             />
             <select
               value={payJournalCode}
