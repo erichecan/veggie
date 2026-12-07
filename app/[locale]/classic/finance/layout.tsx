@@ -16,23 +16,31 @@ export default function ClassicFinanceLayout({ children }: { children: React.Rea
   const isEn = locale !== routing.defaultLocale
   const prefix = locale === routing.defaultLocale ? '' : `/${locale}`
 
-  const LINKS = [
-    { href: `${prefix}/classic/finance`, label: isEn ? 'Finance Overview' : '财务总览' },
-    // 20260924：财务角色被单独授予 sales.order.read，配套开一个导航入口
-    // （权限点见 route-map.ts /classic/operator/orders/** 的例外规则）
-    { href: `${prefix}/classic/operator/orders`, label: isEn ? 'Sales Orders' : '销售订单' },
-    // 20260923：原挂在「销售」模块下的发票、供应商账单一并并入财务模块导航
-    { href: `${prefix}/classic/finance/invoices`, label: isEn ? 'Invoices' : '发票' },
-    { href: `${prefix}/classic/finance/vendor-bills`, label: isEn ? 'Vendor Bills' : '供应商账单' },
-    { href: `${prefix}/classic/finance/statements`, label: isEn ? 'Customer Statements' : '客户对账单' },
-    { href: `${prefix}/classic/operator/credit-notes`, label: isEn ? 'Credit Notes' : '贷记单' },
-    { href: `${prefix}/classic/operator/credit-note-requests`, label: isEn ? 'CN Review' : '贷记审核' },
-    // 20260924：司机交账/司机对账两个独立入口下线，合并进「核销管理」页的钱/单两板块
-    // 20260925：核销管理从独立顶层路由 /classic/accounting 搬进本模块，不再单独起一套导航
-    { href: `${prefix}/classic/finance/accounting`, label: isEn ? 'Write-off' : '核销管理' },
-    // 20261014 复式改造 L2：每日按明细重算各类余额，和存着的值比对
-    { href: `${prefix}/classic/finance/ledger-check`, label: isEn ? 'Ledger Check' : '账本核对' },
+  const route = (path: string) => `${prefix}${path}`
+  const menuGroups = [
+    { label: isEn ? 'Finance' : '财务', legacyRoles: ['FINANCE', 'OPERATOR', 'BOSS'], items: [
+      { href: route('/classic/finance'), label: isEn ? 'Finance Overview' : '财务总览' },
+      { href: route('/classic/finance/invoices'), label: isEn ? 'Invoices' : '发票' },
+      { href: route('/classic/finance/vendor-bills'), label: isEn ? 'Vendor Bills' : '供应商账单' },
+      { href: route('/classic/finance/statements'), label: isEn ? 'Customer Statements' : '客户对账单' },
+      { href: route('/classic/operator/credit-notes'), label: isEn ? 'Credit Notes' : '贷记单' },
+      { href: route('/classic/operator/credit-note-requests'), label: isEn ? 'Credit Review' : '贷记审核' },
+      { href: route('/classic/finance/accounting'), label: isEn ? 'Write-off' : '核销管理' },
+      { href: route('/classic/finance/ledger-check'), label: isEn ? 'Ledger Check' : '账本核对' },
+    ] },
+    // 财务人员可查看销售订单时仍保留入口，但明确与财务功能分组。
+    { label: isEn ? 'Sales Records' : '销售查询', legacyRoles: ['FINANCE', 'OPERATOR', 'BOSS'], items: [
+      { href: route('/classic/operator/orders'), label: isEn ? 'Sales Orders' : '销售订单' },
+    ] },
   ]
+  const accessUser = getSession()
+  const LINKS = menuGroups.map(group => ({
+    label: group.label,
+    items: group.items.filter(item => {
+      const barePath = prefix && item.href.startsWith(prefix) ? item.href.slice(prefix.length) || '/' : item.href
+      return canEnterPage(accessUser, barePath, group.legacyRoles)
+    }),
+  })).filter(group => group.items.length > 0)
 
   useEffect(() => {
     const user = getSession()

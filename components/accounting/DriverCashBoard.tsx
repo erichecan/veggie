@@ -27,18 +27,21 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
   const [armedKey, setArmedKey] = useState<string | null>(null)
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     setLoading(true)
     setError(null)
     try {
       const res = await apiGet<DriverCashResponse>('/api/accounting/driver-cash')
       setData(res)
       onBusinessDate?.(res.businessDate)
+      return true
     } catch (e) {
       // 这里拿不到 businessDate，WriteOffBoard 会一直等不到日期——必须让会计能看到
       // 失败并重试，不能让它默默转圈（20260924 code-review 发现）
       setError(e instanceof Error ? e.message : '加载失败')
+      return false
     } finally {
       setLoading(false)
     }
@@ -54,7 +57,8 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
     try {
       await apiPost('/api/accounting/driver-cash/confirm', { driverName: g.driverName, businessDate: g.businessDate })
       setArmedKey(null)
-      await load()
+      const refreshed = await load()
+      setSuccess(`${dmy(g.businessDate)} ${g.driverName} 的司机交款已由服务器确认并入账（现金 €${g.cashTotal.toFixed(2)}，转账 €${g.transferTotal.toFixed(2)}）${refreshed ? '；页面状态已刷新。' : '；列表刷新失败，请重试查看最新状态。'}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : '确认失败')
     } finally {
@@ -90,6 +94,7 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
           </button>
         </div>
       )}
+      {success && <div role="status" className="px-5 py-2 border-b border-green-100 bg-green-50 text-sm text-green-800">✅ {success}</div>}
 
       {loading && !data ? (
         <div className="text-center py-10 text-gray-400 text-sm">加载中…</div>
@@ -110,6 +115,8 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                 const key = `${d.businessDate}|${d.driverName}`
                 const isArmed = armedKey === key
                 const isConfirming = confirmingKey === key
+                const blockedByPaper = d.unreportedOrderCount > 0
+                const blockedByInvoice = d.blockingInvoiceNames.length > 0
                 return (
                   <div key={key} className="flex items-center gap-6 px-5 py-3 flex-wrap" data-testid={`cash-row-${d.businessDate}-${d.driverName}`}>
                     <span className="font-semibold text-gray-900 w-24 shrink-0">{d.driverName}</span>
@@ -126,6 +133,9 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                       <span className="font-mono font-semibold">€{d.total.toFixed(2)}</span>
                     </span>
                     <span className="text-xs text-gray-400">{d.orderCount} 单</span>
+                    {!d.confirmed && <span className={`text-xs rounded px-2 py-1 font-medium ${blockedByPaper || blockedByInvoice ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>
+                      {blockedByPaper ? '当前步骤：待完成纸单核对' : blockedByInvoice ? '当前步骤：待过账发票' : '当前步骤：待确认入账'}
+                    </span>}
                     {!d.confirmed && (
                       <span className={`text-xs ${d.unreportedOrderCount ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
                         第一步逐单实收 · 订单应收 €{d.expectedTotal.toFixed(2)}
@@ -140,6 +150,12 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                         ⚠️ 确认后又补进 {d.lateOrderCount} 单 €{d.lateAmount.toFixed(2)}，需人工处理
                       </span>
                     )}
+                    {!d.confirmed && blockedByInvoice && <p className="basis-full pl-24 text-xs text-red-700" role="status">
+                      前置条件未完成：关联发票仍是草稿（{d.blockingInvoiceNames.join('、')}）。过账后才能把这笔实收分配到发票；当前收款不会入账。
+                    </p>}
+                    {!d.confirmed && blockedByPaper && <p className="basis-full pl-24 text-xs text-red-700" role="status">
+                      前置条件未完成：还有 {d.unreportedOrderCount} 单缺少扫描、会计分类或逐单实收记录，或标记为“需调整”。完成前不能确认司机收款入账。
+                    </p>}
 
                     <div className="ml-auto flex items-center gap-2">
                       {d.confirmed ? (
@@ -151,7 +167,7 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                           <span className="text-xs text-red-600 font-medium">按已登记的逐单记录核销并入账 {dmy(d.businessDate)} {d.driverName}？入账后不可撤销</span>
                           <button
                             onClick={() => confirm(d)}
-                            disabled={isConfirming || d.unreportedOrderCount > 0}
+                            disabled={isConfirming || blockedByPaper || blockedByInvoice}
                             className="px-3 py-1 text-white rounded text-xs font-medium disabled:opacity-50"
                             style={{ background: '#dc2626' }}
                             data-testid="cash-confirm-final"
@@ -174,10 +190,16 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                               document.getElementById('receipt-manifest-board')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
                               return
                             }
+                            if (d.blockingInvoiceNames.length > 0) {
+                              setError(`暂不能确认 ${d.businessDate} ${d.driverName}：关联发票 ${d.blockingInvoiceNames.join('、')} 仍是草稿。请先过账发票；司机收款入账会被阻止。`)
+                              return
+                            }
                             setError(null)
+                            setSuccess(null)
                             setArmedKey(key)
                           }}
-                          className="px-3 py-1 text-white rounded text-xs font-medium"
+                          disabled={blockedByPaper || blockedByInvoice}
+                          className="px-3 py-1 text-white rounded text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                           style={{ background: ACCENT }}
                           data-testid="cash-confirm"
                           title="核对逐单实收后进入入账确认"

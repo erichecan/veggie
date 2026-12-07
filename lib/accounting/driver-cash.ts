@@ -31,6 +31,8 @@ export interface DriverCashGroup {
   lateOrderCount: number
   lateAmount: number
   daysAgo: number
+  /** Draft invoices block posting only when a positive collection is being posted. */
+  blockingInvoiceNames: string[]
 }
 
 export interface DriverCashCollection {
@@ -186,6 +188,24 @@ export async function listDriverCash(opts: { from?: string | null; to?: string |
     reportByKey.set(`${group.businessDate}|${group.driverName}`, await getDriverCashPostingData(group.driverName, group.businessDate))
   }))
 
+  const pendingReports = [...grouped.values()].map(group => ({
+    group,
+    report: reportByKey.get(`${group.businessDate}|${group.driverName}`)!,
+  })).filter(({ report }) => report.cashTotal + report.transferTotal > 0)
+  const draftInvoiceNamesByKey = new Map<string, string[]>()
+  if (pendingReports.length) {
+    const orderIds = [...new Set(pendingReports.flatMap(({ report }) => report.orderIds))]
+    const drafts = orderIds.length ? await prisma.invoice.findMany({
+      where: { status: 'DRAFT', saleOrderIds: { hasSome: orderIds } },
+      select: { name: true, saleOrderIds: true },
+    }) : []
+    for (const { group, report } of pendingReports) {
+      const reportOrders = new Set(report.orderIds)
+      draftInvoiceNamesByKey.set(`${group.businessDate}|${group.driverName}`,
+        drafts.filter(invoice => invoice.saleOrderIds.some(orderId => reportOrders.has(orderId))).map(invoice => invoice.name))
+    }
+  }
+
   const out: DriverCashGroup[] = []
   for (const [key, g] of grouped) {
     const confirmation = confirmationByKey.get(key)
@@ -204,6 +224,7 @@ export async function listDriverCash(opts: { from?: string | null; to?: string |
       lateOrderCount: confirmation ? g.count : 0,
       lateAmount: confirmation ? g.expected : 0,
       daysAgo: dayDiff(g.businessDate, today),
+      blockingInvoiceNames: confirmation ? [] : draftInvoiceNamesByKey.get(key) ?? [],
     })
   }
 
@@ -221,6 +242,7 @@ export async function listDriverCash(opts: { from?: string | null; to?: string |
       unreportedOrderCount: 0, orderCount: confirmation.orderIds.length,
       confirmed: true, confirmedAt: confirmation.confirmedAt.toISOString(), confirmedByName: confirmation.confirmedByName,
       lateOrderCount: 0, lateAmount: 0, daysAgo: dayDiff(confirmation.businessDate, today),
+      blockingInvoiceNames: [],
     })
   }
   out.sort((a, b) => a.businessDate.localeCompare(b.businessDate) || a.driverName.localeCompare(b.driverName, 'zh-CN'))

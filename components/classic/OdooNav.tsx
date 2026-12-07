@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { logout as clearSession, getSession } from '@/lib/session'
 import { decodePermissions } from '@/lib/rbac/bitmap'
+import { canEnterPage } from '@/lib/rbac/page-guard'
 import type { RoleSession } from '@/lib/types'
 import { useLocale } from 'next-intl'
 import { routing } from '@/i18n/routing'
@@ -47,20 +48,13 @@ interface OdooNavProps {
 
 // 20260927：九宫格定位收窄为"切换到另一个独立 app"的粗粒度入口，
 // 不再和当前 app 自己的顶部二级导航重复列同样的页面。
-// 四个独立 app：运营（销售）/仓库/财务/老板，各自跳自己的 app 根路径，
-// 由根路径的重定向/默认页决定落地在哪（与仓库/财务/老板三个已有写法保持一致）。
-const APPS_ZH = [
-  { label: '运营', icon: '📦', href: '/classic/operator' },
-  { label: '仓库', icon: '🏪', href: '/classic/warehouse' },
-  { label: '财务', icon: '💰', href: '/classic/finance' },
-  { label: '老板', icon: '📊', href: '/classic/boss' },
-]
-
-const APPS_EN = [
-  { label: 'Operations', icon: '📦', href: '/classic/operator' },
-  { label: 'Warehouse', icon: '🏪', href: '/classic/warehouse' },
-  { label: 'Finance', icon: '💰', href: '/classic/finance' },
-  { label: 'Manager', icon: '📊', href: '/classic/boss' },
+// 按可进入的业务模块提供快捷入口；链接按页面权限过滤，多角色账号按权限位图判断。
+const APPS = [
+  { label: '销售', labelEn: 'Sales', icon: '🧾', href: '/classic/operator/quotations', permissionPath: '/classic/operator/quotations', legacyRoles: ['OPERATOR'] },
+  { label: '配送', labelEn: 'Delivery', icon: '🚚', href: '/classic/operator/dispatch-console', permissionPath: '/classic/operator/dispatch-console', legacyRoles: ['OPERATOR'] },
+  { label: '仓库', labelEn: 'Warehouse', icon: '🏪', href: '/classic/warehouse', permissionPath: '/classic/warehouse', legacyRoles: ['WAREHOUSE', 'OPERATOR', 'BOSS'] },
+  { label: '财务', labelEn: 'Finance', icon: '💰', href: '/classic/finance', permissionPath: '/classic/finance', legacyRoles: ['FINANCE', 'OPERATOR', 'BOSS'] },
+  { label: '数据中心', labelEn: 'Analytics', icon: '📊', href: '/classic/boss', permissionPath: '/classic/boss', legacyRoles: ['BOSS', 'OPERATOR'] },
 ]
 
 export default function OdooNav({ session, appName, menuItems, showAppSwitcher = true }: OdooNavProps) {
@@ -68,7 +62,8 @@ export default function OdooNav({ session, appName, menuItems, showAppSwitcher =
   const pathname = usePathname()
   const locale = useLocale()
   const isEn = locale !== routing.defaultLocale
-  const APPS = isEn ? APPS_EN : APPS_ZH
+  const accessSession = getSession()
+  const visibleApps = APPS.filter(app => canEnterPage(accessSession, app.permissionPath, app.legacyRoles))
   // ⛔ 20260901：这两个下拉项原来按 session.role（单值，来自 toRoleSession 里的
   // user.role 主角色）显隐——多角色账号（如主角色 SALES、兼任 BOSS）主角色
   // 永远不等于 'boss'，入口就永远不出现，即使该账号确实拥有对应权限点。
@@ -240,7 +235,7 @@ export default function OdooNav({ session, appName, menuItems, showAppSwitcher =
       <div className="flex items-center h-11 px-2 md:px-4 gap-0">
         <button type="button" aria-label={isEn ? 'Open navigation' : '打开导航'} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)} className="md:hidden w-11 h-11 shrink-0 text-white text-xl">☰</button>
         {/* 应用切换器 */}
-        {showAppSwitcher && <div className="relative mr-1" ref={appSwitcherRef}>
+        {showAppSwitcher && visibleApps.length > 0 && <div className="relative mr-1" ref={appSwitcherRef}>
           <button
             onClick={() => setAppSwitcherOpen(v => !v)}
             className="flex items-center justify-center w-9 h-9 rounded hover:bg-white/10 transition-colors"
@@ -261,7 +256,7 @@ export default function OdooNav({ session, appName, menuItems, showAppSwitcher =
             >
               <p className="text-xs text-gray-400 px-1 pb-2 font-medium uppercase tracking-wide">{isEn ? 'Apps' : '应用'}</p>
               <div className="grid grid-cols-4 gap-1">
-                {APPS.map(app => (
+                {visibleApps.map(app => (
                   <Link
                     key={app.href}
                     href={appHref(app.href)}
@@ -269,7 +264,7 @@ export default function OdooNav({ session, appName, menuItems, showAppSwitcher =
                     className="flex flex-col items-center gap-1 p-2 rounded hover:bg-gray-50 transition-colors text-center"
                   >
                     <span className="text-2xl leading-none">{app.icon}</span>
-                    <span className="text-xs text-gray-700 leading-tight">{app.label}</span>
+                    <span className="text-xs text-gray-700 leading-tight">{isEn ? app.labelEn : app.label}</span>
                   </Link>
                 ))}
               </div>
