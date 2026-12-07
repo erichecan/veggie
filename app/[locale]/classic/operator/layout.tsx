@@ -30,6 +30,7 @@ export default function ClassicOperatorLayout({ children }: { children: React.Re
     ] },
     { label: en ? 'Delivery' : '配送', legacyRoles: ['OPERATOR'], items: [
       { href: route('/classic/operator/dispatch-console'), label: en ? 'Dispatch Center' : '配送中心' },
+      { href: route('/classic/operator/dispatch-console/credit-requests'), label: en ? 'Credit Delivery Checks' : '贷记配送确认' },
     ] },
     { label: en ? 'Warehouse' : '仓库', legacyRoles: ['OPERATOR'], items: [
       { href: route('/classic/operator/inventory'), label: en ? 'Inventory' : '库存管理' },

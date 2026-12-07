@@ -1278,6 +1278,11 @@ model CreditNoteRequest {
   reviewedByName  String?
   reviewedAt      DateTime?
   reviewNote      String?
+  deliveryConfirmationRequired Boolean @default(false)
+  deliveryConfirmedAt DateTime?
+  deliveryConfirmedById String?
+  deliveryConfirmedByName String?
+  deliveryConfirmationNote String?
   creditNoteId    String?   @unique
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

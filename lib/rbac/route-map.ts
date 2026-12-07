@@ -264,6 +264,8 @@ export const API_ROUTE_RULES: readonly RouteRule[] = [
   { pattern: '/api/statements/*', methods: ['DELETE'], permission: 'finance.statement.delete' },
   { pattern: '/api/credit-notes/generate-from-returns', permission: 'finance.credit_note.create' },
   { pattern: '/api/credit-note-requests/mine', methods: R, permission: 'sales.order.read' },
+  { pattern: '/api/credit-note-requests/delivery-queue', methods: R, permission: 'dispatch.trip.read_verify' },
+  { pattern: '/api/credit-note-requests/*/delivery-confirmation', methods: ['POST'], permission: 'dispatch.trip.verify' },
   { pattern: '/api/credit-note-requests', methods: R, permission: 'finance.credit_note.read' },
   { pattern: '/api/credit-note-requests', methods: ['POST'], permission: 'sales.order.update' },
   { pattern: '/api/credit-note-requests/*', methods: ['PUT'], permission: 'finance.credit_note.create' },
