@@ -24,7 +24,7 @@ export default function ClassicFinanceLayout({ children }: { children: React.Rea
       { href: route('/classic/finance/vendor-bills'), label: isEn ? 'Vendor Bills' : '供应商账单' },
       { href: route('/classic/finance/statements'), label: isEn ? 'Customer Statements' : '客户对账单' },
       { href: route('/classic/operator/credit-notes'), label: isEn ? 'Credit Notes' : '贷记单' },
-      { href: route('/classic/operator/credit-note-requests'), label: isEn ? 'Credit Review' : '贷记审核' },
+      { href: route('/classic/operator/credit-note-requests'), label: isEn ? 'Credit Request Review' : '贷记申请审核' },
       { href: route('/classic/finance/accounting'), label: isEn ? 'Write-off' : '核销管理' },
       { href: route('/classic/finance/ledger-check'), label: isEn ? 'Ledger Check' : '账本核对' },
     ] },

@@ -23,14 +23,14 @@ export default function ClassicOperatorLayout({ children }: { children: React.Re
       { href: route('/classic/operator/quotations'), label: en ? 'Place Order' : '下单', activePaths: [route('/classic/operator/place-order')] },
       { href: route('/classic/operator/orders'), label: en ? 'Orders' : '销售单' },
       { href: route('/classic/operator/daily-sales'), label: en ? 'Daily Sales' : '日销售中心' },
-      { href: route('/classic/operator/credit-note-requests'), label: en ? 'Credit Requests' : '销售贷记申请' },
+      { href: route('/classic/operator/credit-note-requests'), label: en ? 'Submit Credit Request' : '销售申请贷记' },
       { href: route('/classic/operator/products'), label: en ? 'Products' : '商品' },
       { href: route('/classic/operator/customers'), label: en ? 'Customers' : '客户' },
       { href: route('/classic/operator/pricelists'), label: en ? 'Pricelists' : '价格表' },
     ] },
     { label: en ? 'Delivery' : '配送', legacyRoles: ['OPERATOR'], items: [
       { href: route('/classic/operator/dispatch-console'), label: en ? 'Dispatch Center' : '配送中心' },
-      { href: route('/classic/operator/dispatch-console/credit-requests'), label: en ? 'Credit Delivery Checks' : '贷记配送确认' },
+      { href: route('/classic/operator/dispatch-console/credit-requests'), label: en ? 'Credit Request Confirmations' : '贷记配送确认' },
     ] },
     { label: en ? 'Warehouse' : '仓库', legacyRoles: ['OPERATOR'], items: [
       { href: route('/classic/operator/inventory'), label: en ? 'Inventory' : '库存管理' },

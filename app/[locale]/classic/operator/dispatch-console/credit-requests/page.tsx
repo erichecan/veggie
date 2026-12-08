@@ -42,7 +42,7 @@ export default function DeliveryCreditRequestChecksPage() {
     setBusyId(row.id)
     try {
       await apiPost(`/api/credit-note-requests/${row.id}/delivery-confirmation`, { note: notes[row.id] ?? '' })
-      toast.success(isEn ? 'Delivery facts confirmed; sent to Finance' : '配送事实已确认，已转入财务审核')
+      toast.success(isEn ? 'Delivery confirmation completed; request is ready for Finance review' : '配送确认已完成，申请已进入财务审核')
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isEn ? 'Confirmation failed' : '确认失败'))
@@ -51,8 +51,8 @@ export default function DeliveryCreditRequestChecksPage() {
 
   return <div className="mx-auto max-w-6xl p-4 md:p-6">
     <header className="mb-5">
-      <h1 className="text-xl font-semibold text-gray-900">{isEn ? 'Credit Request Delivery Checks' : '贷记申请配送确认'}</h1>
-      <p className="mt-1 text-sm text-gray-600">{isEn ? 'Verify return and driver evidence only. This step does not approve the credit amount or create a Credit Note; confirmed requests move to Finance.' : '核对退货与司机交接事实。本步骤不批准贷记金额，也不会生成贷记单；确认后申请转入财务审核。'}</p>
+      <h1 className="text-xl font-semibold text-gray-900">{isEn ? 'Delivery Confirmation Queue' : '配送确认队列'}</h1>
+      <p className="mt-1 text-sm text-gray-600">{isEn ? 'Sales submits Credit Requests. Delivery verifies return and driver facts here. Finance separately approves the amount and creates the draft Credit Note.' : '销售提交贷记申请后，由配送在此核实退货和司机交接事实。贷记金额审批及草稿生成由财务在独立队列处理。'}</p>
     </header>
     {rows.length === 0 ? <div className="rounded-lg border bg-white p-10 text-center text-sm text-gray-500">{isEn ? 'No delivery checks are waiting.' : '当前没有待配送确认的申请。'}</div> : <div className="space-y-3">
       {rows.map(row => <article key={row.id} className="rounded-lg border bg-white p-4 shadow-sm">
