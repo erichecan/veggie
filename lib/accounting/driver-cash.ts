@@ -1,5 +1,5 @@
 /**
- * 会计核销页「钱」板块：以司机在手机端填写的站点实收为入账来源，
+ * 会计核销页「钱」板块：以会计对司机纸质回单逐客户/订单记录的实收为入账来源，
  * 订单金额只作核对参考。确认粒度仍为「司机 × 送货日」。
  */
 import { prisma } from '@/lib/db'
@@ -31,6 +31,8 @@ export interface DriverCashGroup {
   lateOrderCount: number
   lateAmount: number
   daysAgo: number
+  /** Draft invoices block posting only when a positive collection is being posted. */
+  blockingInvoiceNames: string[]
 }
 
 export interface DriverCashCollection {
@@ -52,20 +54,6 @@ export interface DriverCashPostingData {
 
 function dayDiff(fromDay: string, toDay: string): number {
   return Math.max(0, Math.round((Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)) / 86_400_000))
-}
-
-type ReportStop = {
-  restaurantId: string
-  restaurantName?: string
-  orderIds?: string[]
-  delivered?: boolean
-  returns?: unknown[]
-  payment?: number | null
-  paymentMethod?: 'CASH' | 'ONLINE' | null
-}
-
-function reportStops(value: unknown): ReportStop[] {
-  return Array.isArray(value) ? value as ReportStop[] : []
 }
 
 function deliveredOrderTotal(lines: Array<{ deliveredQty: unknown; unitPrice: unknown; taxRate: unknown }>): number {
@@ -110,50 +98,40 @@ export async function getDriverCashPostingData(driverName: string, businessDate:
 
   if (mine.length === 0) return { orderIds: [], cashTotal: 0, transferTotal: 0, expectedTotal: 0, unreportedOrderCount: 0, collections: [] }
 
-  // Trip creation can straddle a UTC date boundary while the delivery date is stored as a
-  // business date. Search a one-day margin and use the exact order ids to attach each stop.
-  const tripFrom = new Date(candidateData.start.getTime() - 86_400_000)
-  const tripTo = new Date(candidateData.end.getTime() + 86_400_000)
-  const trips = await prisma.trip.findMany({
-    where: { createdAt: { gte: tripFrom, lt: tripTo } },
-    select: { driverName: true, status: true, restaurants: true },
-  })
-
   const covered = new Set<string>()
   const collectionsByKey = new Map<string, DriverCashCollection>()
-  for (const trip of trips) {
-    for (const stop of reportStops(trip.restaurants)) {
-      const linked = (stop.orderIds ?? []).filter(id => byId.has(id) && !covered.has(id))
-      if (!linked.length) continue
-      const completed = String(trip.status).toUpperCase() === 'COMPLETED' || stop.delivered === true || (Array.isArray(stop.returns) && stop.returns.length > 0)
-      if (!completed || (trip.driverName && trip.driverName !== driverName)) continue
-
-      const amount = Number(stop.payment)
-      if (!Number.isFinite(amount) || amount < 0) continue
-      let method = stop.paymentMethod
-      if (!method) {
-        const legacyMethods = new Set(linked.map(id => String(byId.get(id)?.paymentMethod ?? '').toUpperCase()))
-        if (legacyMethods.size === 1) {
-          const inferred = [...legacyMethods][0]
-          if (inferred === 'CASH' || inferred === 'ONLINE') method = inferred
-        }
-      }
-      if (amount > 0 && method !== 'CASH' && method !== 'ONLINE') continue
-
-      linked.forEach(id => covered.add(id))
-      if (amount <= 0) continue
-      const key = `${stop.restaurantId}|${method}`
-      const current = collectionsByKey.get(key) ?? {
-        restaurantId: stop.restaurantId,
-        restaurantName: stop.restaurantName ?? byId.get(linked[0])?.restaurantName ?? '',
-        amount: 0,
-        method: method === 'CASH' ? 'cash' : 'transfer',
-        orderIds: [],
-      }
-      current.amount = round2(current.amount + amount)
-      current.orderIds = [...new Set([...current.orderIds, ...linked])]
-      collectionsByKey.set(key, current)
+  const paperEntries = await prisma.receiptManifestEntry.findMany({
+    where: { orderId: { in: orderIds }, manifest: { businessDate, driverName } },
+    select: {
+      orderId: true, scannedAt: true, accountingClass: true, collectedAmount: true, collectionMethod: true,
+      manifest: { select: { driverName: true, businessDate: true } },
+    },
+  })
+  for (const entry of paperEntries) {
+    if (!byId.has(entry.orderId) || !entry.scannedAt) continue
+    if (!['PAID', 'UNPAID'].includes(String(entry.accountingClass))) continue
+    if (entry.collectedAmount == null || !entry.collectionMethod) continue
+    const order = byId.get(entry.orderId)!
+    const amount = round2(Number(entry.collectedAmount))
+    if (amount < 0) continue
+    if (amount > 0 && entry.collectionMethod !== 'cash' && entry.collectionMethod !== 'transfer') continue
+    covered.add(entry.orderId)
+    if (amount <= 0) continue
+    const method = entry.collectionMethod as 'cash' | 'transfer'
+    // Keep the settlement payload at order granularity. Aggregating by customer
+    // here would let the allocator spread one paper amount over that customer's
+    // other invoices, losing the receipt-to-order audit trail.
+    const key = `${entry.orderId}|${method}`
+    const current = collectionsByKey.get(key) ?? {
+      restaurantId: order.restaurantId,
+      restaurantName: order.restaurantName,
+      amount: 0,
+      method,
+      orderIds: [],
     }
+    current.amount = round2(current.amount + amount)
+    current.orderIds = [...new Set([...current.orderIds, entry.orderId])]
+    collectionsByKey.set(key, current)
   }
 
   const cashTotal = round2([...collectionsByKey.values()].filter(c => c.method === 'cash').reduce((sum, c) => sum + c.amount, 0))
@@ -210,6 +188,24 @@ export async function listDriverCash(opts: { from?: string | null; to?: string |
     reportByKey.set(`${group.businessDate}|${group.driverName}`, await getDriverCashPostingData(group.driverName, group.businessDate))
   }))
 
+  const pendingReports = [...grouped.values()].map(group => ({
+    group,
+    report: reportByKey.get(`${group.businessDate}|${group.driverName}`)!,
+  })).filter(({ report }) => report.cashTotal + report.transferTotal > 0)
+  const draftInvoiceNamesByKey = new Map<string, string[]>()
+  if (pendingReports.length) {
+    const orderIds = [...new Set(pendingReports.flatMap(({ report }) => report.orderIds))]
+    const drafts = orderIds.length ? await prisma.invoice.findMany({
+      where: { status: 'DRAFT', saleOrderIds: { hasSome: orderIds } },
+      select: { name: true, saleOrderIds: true },
+    }) : []
+    for (const { group, report } of pendingReports) {
+      const reportOrders = new Set(report.orderIds)
+      draftInvoiceNamesByKey.set(`${group.businessDate}|${group.driverName}`,
+        drafts.filter(invoice => invoice.saleOrderIds.some(orderId => reportOrders.has(orderId))).map(invoice => invoice.name))
+    }
+  }
+
   const out: DriverCashGroup[] = []
   for (const [key, g] of grouped) {
     const confirmation = confirmationByKey.get(key)
@@ -228,6 +224,7 @@ export async function listDriverCash(opts: { from?: string | null; to?: string |
       lateOrderCount: confirmation ? g.count : 0,
       lateAmount: confirmation ? g.expected : 0,
       daysAgo: dayDiff(g.businessDate, today),
+      blockingInvoiceNames: confirmation ? [] : draftInvoiceNamesByKey.get(key) ?? [],
     })
   }
 
@@ -245,6 +242,7 @@ export async function listDriverCash(opts: { from?: string | null; to?: string |
       unreportedOrderCount: 0, orderCount: confirmation.orderIds.length,
       confirmed: true, confirmedAt: confirmation.confirmedAt.toISOString(), confirmedByName: confirmation.confirmedByName,
       lateOrderCount: 0, lateAmount: 0, daysAgo: dayDiff(confirmation.businessDate, today),
+      blockingInvoiceNames: [],
     })
   }
   out.sort((a, b) => a.businessDate.localeCompare(b.businessDate) || a.driverName.localeCompare(b.driverName, 'zh-CN'))

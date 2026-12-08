@@ -109,6 +109,8 @@ export async function reviewOrderReturn(tx: Tx, id: string, input: {
     sourceOrderId: ret.orderId, sourceOrderCode: ret.order.code ?? ret.orderId,
     sourceReturnId: `ORDER_RETURN:${id}`, reason: input.note?.trim() || ret.reason || '退货申请',
     status: 'PENDING', reviewedById: null, reviewedByName: null, reviewedAt: null, reviewNote: null,
+    deliveryConfirmationRequired: true, deliveryConfirmedAt: null, deliveryConfirmedById: null,
+    deliveryConfirmedByName: null, deliveryConfirmationNote: null,
     requestedById: actor.userId, requestedByName: actor.name, totalIncTax: red ? 0 : round2(subtotalExTax + taxAmount),
     lines: [{ orderLineId: ret.orderLineId, sourceReturnId: `ORDER_RETURN:${id}`, productId: ret.productId, productName: ret.productName, quantity, unitPrice: red ? 0 : subtotalExTax / quantity, taxRate, discountAmount: 0, subtotalExTax: red ? 0 : subtotalExTax, taxAmount: red ? 0 : taxAmount, subtotalIncTax: red ? 0 : round2(subtotalExTax + taxAmount), reason: ret.reason ?? '' }],
   }

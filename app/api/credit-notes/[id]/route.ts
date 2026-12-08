@@ -32,7 +32,7 @@ export async function GET(
         lines: { orderBy: { sequence: 'asc' } },
         allocations: { orderBy: { createdAt: 'asc' }, include: { invoice: { select: { id: true, name: true } } } },
         payments: { where: { source: { in: ['CREDIT_NOTE_RECEIVED', 'CREDIT_NOTE_APPLIED'] } }, select: { source: true, amount: true } },
-        sourceInvoice: { select: { id: true, name: true } },
+        sourceInvoice: { select: { id: true, name: true, invoiceDate: true } },
       },
     })
     if (!cn) return NextResponse.json({ error: '退款单不存在' }, { status: 404 })
@@ -40,7 +40,7 @@ export async function GET(
     const [orders, candidateInvoices] = await Promise.all([
       sourceOrderIds.length ? prisma.order.findMany({ where: { id: { in: sourceOrderIds } }, select: { id: true, code: true } }) : [],
       !cn.sourceInvoiceId && !cn.unbilledOrderCredit && sourceOrderIds.length && cn.lines.every(line => line.sourceOrderId)
-        ? prisma.invoice.findMany({ where: { customerId: cn.customerId, saleOrderIds: { hasSome: sourceOrderIds }, status: { in: ['POSTED', 'PAID'] } }, select: { id: true, name: true, saleOrderIds: true, lines: true } })
+        ? prisma.invoice.findMany({ where: { customerId: cn.customerId, saleOrderIds: { hasSome: sourceOrderIds }, status: { in: ['POSTED', 'PAID'] } }, select: { id: true, name: true, invoiceDate: true, saleOrderIds: true, lines: true } })
         : [],
     ])
     const recovered = candidateInvoices.filter(invoice => sourceOrderIds.every(orderId => invoice.saleOrderIds.includes(orderId)) && cn.lines.every(line => {

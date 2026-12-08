@@ -1278,6 +1278,11 @@ model CreditNoteRequest {
   reviewedByName  String?
   reviewedAt      DateTime?
   reviewNote      String?
+  deliveryConfirmationRequired Boolean @default(false)
+  deliveryConfirmedAt DateTime?
+  deliveryConfirmedById String?
+  deliveryConfirmedByName String?
+  deliveryConfirmationNote String?
   creditNoteId    String?   @unique
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -2588,6 +2593,14 @@ model ReceiptManifestEntry {
   paperReviewedAt   DateTime?
   paperReviewedBy   String?
   paperReviewNote   String?
+  /// 会计纸单分类：NEEDS_ADJUSTMENT / PAID / UNPAID。未分类保持 null。
+  accountingClass   String?
+  /// 按客户/订单记录的纸单实收金额；含差额，以实际点收为准。
+  collectedAmount   Decimal? @db.Decimal(14, 2)
+  /// cash / transfer；UNPAID 允许 none。
+  collectionMethod  String?
+  classifiedAt      DateTime?
+  classifiedBy      String?
 
   @@id([tripId, orderId])
   @@index([orderId])

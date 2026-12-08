@@ -175,6 +175,7 @@ export async function createReturnCreditNoteRequest(
       sourceOrderId: input.orderId, sourceOrderCode: input.orderCode ?? input.orderId, sourceInvoiceId: input.invoiceId,
       sourceReturnId: input.sourceReturnId, requestDate: now,
       reason: input.reason || '退货验收通过', status: 'PENDING',
+      deliveryConfirmationRequired: true,
       requestedById: user.userId, requestedByName: user.name,
       totalIncTax, lines: [{
         productId: input.productId, productName: input.productName,

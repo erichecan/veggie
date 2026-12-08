@@ -34,16 +34,9 @@ export function validateCreditNoteDate(
   sourceInvoiceDate?: Date | null,
 ): string | null {
   const selectedKey = date.toISOString().slice(0, 10)
-  const selectedYear = Number(selectedKey.slice(0, 4))
-  const { year: currentYear, month: currentMonth, day: currentDay } = partsInBusinessTimeZone(now)
-
-  if (selectedYear !== currentYear) {
-    const priorYearStillOpen = selectedYear === currentYear - 1
-      && (currentMonth < 9 || (currentMonth === 9 && currentDay <= 30))
-    if (!priorYearStillOpen) {
-      return `贷记单日期必须在本财年（${currentYear}-01-01 至 ${currentYear}-12-31），或在上一财年结账截止日（${currentYear}-09-30）前使用上一年度日期。`
-    }
-  }
+  // Credit notes may be processed for prior accounting years at any later date.
+  // The accounting team separately controls when a year is considered closed.
+  void now
 
   if (sourceInvoiceDate && selectedKey < businessDateKey(sourceInvoiceDate)) {
     return '贷记单日期不能早于来源发票日期。'

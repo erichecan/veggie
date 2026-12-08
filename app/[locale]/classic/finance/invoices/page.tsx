@@ -220,6 +220,10 @@ export default function ClassicInvoicesPage() {
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchPayOpen, setBatchPayOpen] = useState(false)
   const [batchPayAmount, setBatchPayAmount] = useState('')
+  const [batchPayDate, setBatchPayDate] = useState(() => {
+    const today = new Date()
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  })
   const [batchPayIdempotencyKey, setBatchPayIdempotencyKey] = useState('')
   const [batchPayNote, setBatchPayNote] = useState('')
   const [batchPayJournal, setBatchPayJournal] = useState('BANK')
@@ -490,9 +494,13 @@ export default function ClassicInvoicesPage() {
 
   async function batchPay() {
     if (!canBatchPay || !batchPayPreview || !batchPayIdempotencyKey) return
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(batchPayDate)) return
+    if (Number(batchPayDate.slice(0, 4)) !== new Date().getFullYear() && !window.confirm(isEn
+      ? `The payment date is outside the current financial year (${new Date().getFullYear()}). Keep this date?`
+      : `收款日期不属于当前财年（${new Date().getFullYear()}），可能录入有误。仍要使用 ${batchPayDate} 吗？`)) return
     setBatchBusy(true)
     try {
-      await apiPost('/api/payments/batch', { invoiceIds: orderedSelectedInvoices.map(inv => inv.id), amount: Number(batchPayAmount), idempotencyKey: batchPayIdempotencyKey, paymentJournalCode: batchPayJournal, note: batchPayNote || undefined })
+      await apiPost('/api/payments/batch', { invoiceIds: orderedSelectedInvoices.map(inv => inv.id), amount: Number(batchPayAmount), idempotencyKey: batchPayIdempotencyKey, paymentJournalCode: batchPayJournal, paidAt: `${batchPayDate}T00:00:00.000Z`, note: batchPayNote || undefined })
       toast.success(isEn ? `Receipt of €${Number(batchPayAmount).toFixed(2)} recorded` : `已登记实收 €${Number(batchPayAmount).toFixed(2)}`)
       setBatchPayOpen(false); setBatchPayNote(''); setBatchPayAmount(''); setBatchPayIdempotencyKey(''); setSelectedInvoiceIds(new Set())
       await load()
@@ -713,6 +721,10 @@ export default function ClassicInvoicesPage() {
             <div className="grid gap-1">
               <label htmlFor="batch-received-amount" className="text-sm font-medium">{isEn ? 'Amount received (€)' : '本次实收金额（€）'} <span className="text-red-600">*</span></label>
               <input id="batch-received-amount" type="number" min="0.01" step="0.01" inputMode="decimal" required value={batchPayAmount} onChange={e => setBatchPayAmount(e.target.value)} placeholder="0.00" className="w-full border rounded px-3 py-2 text-sm" />
+            </div>
+            <div className="grid gap-1">
+              <label htmlFor="batch-payment-date" className="text-sm font-medium">{isEn ? 'Payment date' : '收款日期'}</label>
+              <input id="batch-payment-date" type="date" required value={batchPayDate} onChange={e => setBatchPayDate(e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
             </div>
             <div className="max-h-56 overflow-y-auto rounded border divide-y">
               <div className="grid grid-cols-[1fr_auto_auto_auto] gap-3 bg-gray-50 px-3 py-2 text-xs font-medium text-gray-600">

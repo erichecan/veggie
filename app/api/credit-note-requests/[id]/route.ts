@@ -25,6 +25,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         const request = await tx.creditNoteRequest.findUnique({ where: { id } })
         if (!request) throw Object.assign(new Error('申请不存在'), { status: 404 })
         if (request.status !== 'PENDING') throw Object.assign(new Error('该申请已处理'), { status: 409 })
+        if (body.action === 'approve' && request.deliveryConfirmationRequired && !request.deliveryConfirmedAt) {
+          throw Object.assign(new Error('该申请尚未完成配送事实确认，请先到配送确认队列处理'), { status: 409 })
+        }
         const returnId = request.sourceReturnId?.startsWith('ORDER_RETURN:') ? request.sourceReturnId.slice('ORDER_RETURN:'.length) : null
         const sourceReturn = returnId ? await tx.orderReturn.findUnique({ where: { id: returnId } }) : null
         if (sourceReturn?.workflowVersion === 2) {

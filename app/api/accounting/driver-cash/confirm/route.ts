@@ -10,8 +10,8 @@ import { postCollections, driverCashConfirmationMarker } from '@/lib/trip-settle
 import { getDriverCashPostingData } from '@/lib/accounting/driver-cash'
 
 /**
- * 会计对照纸质回单核实司机手机端报告的实际收款后确认——**真正入账**：
- * 按司机报告金额和方式生成 Payment，并核销到发票。订单应收只作差异参考。
+ * 会计按纸单逐客户/订单登记实收后，按司机×日期确认——**真正入账**：
+ * 按逐单金额和收款方式生成 Payment，并核销到对应客户发票。订单应收只作差异参考。
  * 确认不可撤销；有未完成手机回单、草稿发票或超出可核销余额时拒绝入账。
  */
 export async function POST(req: Request) {
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: `这个司机 ${businessDate} 没有待确认的已出车订单，没什么可确认的` }, { status: 400 })
       }
       if (report.unreportedOrderCount > 0) {
-        return NextResponse.json({ error: `司机回单尚未完整：还有 ${report.unreportedOrderCount} 张订单没有填写实收金额/收款方式或未完成签收，请先补齐手机报告` }, { status: 409 })
+        return NextResponse.json({ error: `纸单流程尚未完成：还有 ${report.unreportedOrderCount} 张订单未扫描、未完成会计分类/实收记录，或仍处于「需调整」状态。请先完成逐单核对。` }, { status: 409 })
       }
 
       const allCollections = report.cashTotal + report.transferTotal

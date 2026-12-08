@@ -34,7 +34,7 @@ interface Note {
   currency: string; subtotalExTax: number; totalTax: number; totalIncTax: number
   amountRemaining?: number; amountFunded?: number; amountAvailable?: number; status: Status; notes?: string | null; lines: Line[]
   unbilledOrderCredit?: boolean
-  sourceInvoice?: { id: string; name: string } | null
+  sourceInvoice?: { id: string; name: string; invoiceDate?: string } | null
 }
 const statusLabel: Record<Status, { zh: string; en: string }> = {
   DRAFT: { zh: '草稿', en: 'Draft' }, CONFIRMED: { zh: '已确认', en: 'Confirmed' },
@@ -55,6 +55,7 @@ export default function CreditNoteDetailPage() {
   const [lines, setLines] = useState<Line[]>([])
   const [notes, setNotes] = useState('')
   const [creditDate, setCreditDate] = useState('')
+  const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -83,6 +84,7 @@ export default function CreditNoteDetailPage() {
   async function save() {
     if (!note) return
     setBusy(true)
+    setActionFeedback(null)
     try {
       const saved = await apiPut<Note>(`/api/credit-notes/${note.id}`, {
         notes,
@@ -92,10 +94,13 @@ export default function CreditNoteDetailPage() {
       setNote(saved)
       setLines(saved.lines.map((line, i) => ({ ...line, sequence: line.sequence ?? i })))
       setEditing(false)
+      setActionFeedback({ type: 'success', text: isEn ? 'Draft saved; status updated.' : '草稿已保存；当前状态已更新。' })
       toast.success(isEn ? 'Draft saved' : '草稿已保存')
       await load()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : (isEn ? 'Failed to save draft' : '保存草稿失败'))
+      const message = e instanceof Error ? e.message : (isEn ? 'Failed to save draft' : '保存草稿失败')
+      setActionFeedback({ type: 'error', text: message })
+      toast.error(message)
     } finally { setBusy(false) }
   }
 
@@ -107,6 +112,7 @@ export default function CreditNoteDetailPage() {
     }
     if (status === 'CANCELLED' && !window.confirm(isEn ? `Cancel ${note.name}?` : `确认作废 ${note.name}？`)) return
     setBusy(true)
+    setActionFeedback(null)
     try {
       if (editing) {
         await apiPut(`/api/credit-notes/${note.id}`, {
@@ -118,6 +124,9 @@ export default function CreditNoteDetailPage() {
       const updated = await apiPut<Note>(`/api/credit-notes/${note.id}`, { status })
       setNote(updated)
       setEditing(false)
+      setActionFeedback({ type: 'success', text: status === 'CONFIRMED'
+        ? (isEn ? 'Credit note confirmed; the status is now Confirmed.' : '贷记单已确认；状态已更新为“已确认”。')
+        : (isEn ? 'Credit note cancelled; the status is now Cancelled.' : '贷记单已作废；状态已更新为“已作废”。') })
       toast.success(status === 'CONFIRMED'
         ? (note.unbilledOrderCredit
           ? (isEn ? 'Credit note confirmed. Customer credit becomes available as driver collection is verified.' : '贷记单已确认；司机收款核实后，客户信用额会自动开放使用。')
@@ -125,7 +134,9 @@ export default function CreditNoteDetailPage() {
         : (isEn ? 'Credit note cancelled' : '贷记单已作废'))
       await load()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : (isEn ? 'Operation failed' : '操作失败'))
+      const message = e instanceof Error ? e.message : (isEn ? 'Operation failed' : '操作失败')
+      setActionFeedback({ type: 'error', text: message })
+      toast.error(message)
     } finally { setBusy(false) }
   }
 
@@ -142,7 +153,16 @@ export default function CreditNoteDetailPage() {
 
   if (!note) return <div className="p-6 text-sm text-gray-500">{isEn ? 'Loading credit note…' : '正在加载贷记单…'}</div>
   const editableNow = editing && canEdit
-  const orderBasedWithoutInvoice = note.lines.some(line => line.sourceOrderId || line.sourceReturnId) && !note.sourceInvoice && !note.unbilledOrderCredit
+  const activeLines = editableNow ? lines : note.lines
+  const orderBasedWithoutInvoice = activeLines.some(line => line.sourceOrderId || line.sourceReturnId) && !note.sourceInvoice && !note.unbilledOrderCredit
+  const effectiveCreditDate = editableNow ? creditDate : note.creditDate.slice(0, 10)
+  const sourceInvoiceDate = note.sourceInvoice?.invoiceDate?.slice(0, 10)
+  const dateBeforeInvoice = Boolean(sourceInvoiceDate && effectiveCreditDate && effectiveCreditDate < sourceInvoiceDate)
+  const confirmationBlockers = [
+    (!activeLines.length || total <= 0) ? (isEn ? 'Add at least one line with an amount greater than zero.' : '至少添加一条金额大于零的明细。') : null,
+    orderBasedWithoutInvoice ? (isEn ? 'The source order/return has no uniquely matched posted invoice.' : '来源订单/退货尚未匹配到唯一的已过账发票。') : null,
+    dateBeforeInvoice ? (isEn ? 'The credit note date cannot be earlier than the source invoice date.' : '贷记单日期不能早于来源发票日期。') : null,
+  ].filter((item): item is string => Boolean(item))
   const awaitingFunding = Boolean(note.unbilledOrderCredit && note.status === 'CONFIRMED' && Number(note.amountFunded ?? 0) + 0.005 < Number(note.totalIncTax))
   const badge = note.status === 'CONFIRMED' ? 'bg-blue-100 text-blue-700' : note.status === 'SETTLED' ? 'bg-green-100 text-green-700' : note.status === 'CANCELLED' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
   const badgeLabel = awaitingFunding ? (isEn ? 'Awaiting collection' : '待收款核实') : statusLabel[note.status][isEn ? 'en' : 'zh']
@@ -157,14 +177,42 @@ export default function CreditNoteDetailPage() {
         <div className="flex flex-wrap gap-2">
           {canEdit && !editing && <Button variant="outline" onClick={() => setEditing(true)}>{isEn ? 'Edit draft' : '编辑草稿'}</Button>}
           {canEdit && editing && <><Button variant="outline" disabled={busy} onClick={() => { setEditing(false); setLines(note.lines); setNotes(note.notes ?? ''); setCreditDate(note.creditDate.slice(0, 10)) }}>{isEn ? 'Discard' : '放弃修改'}</Button><Button disabled={busy} onClick={save}>{isEn ? 'Save draft' : '保存草稿'}</Button></>}
-          {canEdit && <><Button variant="outline" disabled={busy} onClick={removeDraft}>{isEn ? 'Delete' : '删除'}</Button><Button disabled={busy || editing} onClick={() => changeStatus('CONFIRMED')}>{isEn ? 'Confirm' : '确认贷记单'}</Button></>}
+          {canEdit && <><Button variant="outline" disabled={busy} onClick={removeDraft}>{isEn ? 'Delete' : '删除'}</Button><Button disabled={busy || editing || confirmationBlockers.length > 0} onClick={() => changeStatus('CONFIRMED')}>{busy ? (isEn ? 'Confirming…' : '确认中…') : (isEn ? 'Confirm' : '确认贷记单')}</Button></>}
           {note.status === 'CONFIRMED' && <Button variant="outline" disabled={busy} onClick={() => changeStatus('CANCELLED')}>{isEn ? 'Cancel credit note' : '作废贷记单'}</Button>}
         </div>
       </div>
 
+      <section aria-label={isEn ? 'Credit note process' : '贷记单处理进度'} className="rounded-xl border border-violet-200 bg-white p-4 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-violet-950">{isEn ? 'Process status' : '处理进度'}</h2>
+          <span className="text-sm font-medium text-gray-700">{isEn ? 'Current step' : '当前步骤'}：{note.status === 'DRAFT' ? (isEn ? 'Ready for confirmation' : '待确认贷记单') : note.status === 'CONFIRMED' ? (awaitingFunding ? (isEn ? 'Awaiting collection verification' : '待司机收款核实') : (isEn ? 'Ready to allocate or refund' : '待抵扣发票或退款')) : note.status === 'SETTLED' ? (isEn ? 'Completed' : '已结清') : (isEn ? 'Cancelled' : '已作废')}</span>
+        </div>
+        <div className="grid gap-2 md:grid-cols-3">
+          {[
+            { label: isEn ? '1 · Prepare lines and source' : '1 · 准备明细与来源', done: note.status !== 'DRAFT', active: note.status === 'DRAFT' },
+            { label: isEn ? '2 · Confirm and post journal' : '2 · 确认并生成会计凭证', done: note.status === 'CONFIRMED' || note.status === 'SETTLED', active: note.status === 'DRAFT' },
+            { label: isEn ? '3 · Allocate or refund' : '3 · 抵扣发票或退款', done: note.status === 'SETTLED', active: note.status === 'CONFIRMED' },
+          ].map(step => <div key={step.label} className={`rounded border px-3 py-2 text-sm ${step.done ? 'border-green-200 bg-green-50 text-green-800' : step.active ? 'border-violet-200 bg-violet-50 text-violet-900' : 'border-gray-200 bg-gray-50 text-gray-500'}`}>
+            <span className="mr-2">{step.done ? '✓' : step.active ? '●' : '○'}</span>{step.label}{step.active && <span className="ml-2 text-xs">{isEn ? 'Current' : '当前'}</span>}
+          </div>)}
+        </div>
+        {note.status === 'DRAFT' && confirmationBlockers.length > 0 && <div role="alert" className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <div className="font-semibold">{isEn ? 'Confirmation is blocked. Resolve:' : '暂不能确认，请先处理：'}</div>
+          <ul className="mt-1 list-inside list-disc">{confirmationBlockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>
+          <p className="mt-1 text-xs">{isEn ? 'Until confirmed, no accounting journal is posted and the note cannot be allocated or refunded.' : '确认完成前不会生成会计凭证，也不能抵扣发票或退款。'}</p>
+        </div>}
+        {note.unbilledOrderCredit && <div className="mt-3 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          {isEn ? 'Driver cash verification is a separate follow-up step. It does not block confirming this credit note; it determines how much customer credit becomes available to allocate or refund.' : '司机交款核实是独立的后续步骤，不阻止确认这张贷记单；它决定有多少客户信用额可供抵扣或退款。'}
+          {note.status === 'CONFIRMED' && <Link className="ml-2 font-medium text-[#714B67] underline" href={`${prefix}/classic/finance/accounting`}>{isEn ? 'Go to driver cash confirmation' : '前往司机交款确认'} →</Link>}
+        </div>}
+        {actionFeedback && <p role={actionFeedback.type === 'error' ? 'alert' : 'status'} className={`mt-3 rounded border px-3 py-2 text-sm ${actionFeedback.type === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800'}`}>
+          {actionFeedback.type === 'success' ? '✓ ' : ''}{actionFeedback.text}
+        </p>}
+      </section>
+
       <section className="grid gap-4 rounded-xl border bg-white p-5 md:grid-cols-2">
         <div><div className="text-xs uppercase text-gray-500">{isEn ? 'Customer' : '客户'}</div><div className="mt-1 font-semibold">{note.customerName}</div></div>
-        <div><div className="text-xs uppercase text-gray-500">{isEn ? 'Credit note date' : '贷记单日期'}</div>{editableNow ? <><input aria-label={isEn ? 'Credit note date' : '贷记单日期'} type="date" required value={creditDate} onChange={e => setCreditDate(e.target.value)} className="mt-1 rounded border px-2 py-1.5" /><p className="mt-1 text-xs text-gray-500">{isEn ? `Calendar year accounting. Previous-year dates are allowed through September 30, ${new Date().getFullYear()}.` : `按自然年记账；上一年度日期可使用至 ${new Date().getFullYear()} 年 9 月 30 日。`}</p></> : <div className="mt-1">{formatDateOnly(note.creditDate)}</div>}</div>
+        <div><div className="text-xs uppercase text-gray-500">{isEn ? 'Credit note date' : '贷记单日期'}</div>{editableNow ? <><input aria-label={isEn ? 'Credit note date' : '贷记单日期'} type="date" required value={creditDate} onChange={e => setCreditDate(e.target.value)} className="mt-1 rounded border px-2 py-1.5" /><p className="mt-1 text-xs text-gray-500">{isEn ? 'Choose the accounting date that matches the related invoice period.' : '可选择与关联发票所属期间相符的会计日期。'}</p></> : <div className="mt-1">{formatDateOnly(note.creditDate)}</div>}</div>
         <div><div className="text-xs uppercase text-gray-500">{isEn ? 'Source invoice reference' : '来源发票参考'}</div>{note.sourceInvoice ? <Link className="mt-1 inline-block font-mono text-[#714B67] hover:underline" href={`${prefix}/classic/finance/invoices/${note.sourceInvoice.id}`}>{note.sourceInvoice.name}</Link> : note.unbilledOrderCredit ? <div className="mt-1 text-blue-700">{isEn ? 'Customer credit · no invoice linked' : '客户信用额 · 未关联发票'}</div> : <div className="mt-1 text-gray-400">—</div>}</div>
         <div><div className="text-xs uppercase text-gray-500">{isEn ? 'Notes' : '备注'}</div>{editableNow ? <textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} className="mt-1 w-full rounded border px-2 py-1" /> : <div className="mt-1 whitespace-pre-wrap">{note.notes || '—'}</div>}</div>
       </section>

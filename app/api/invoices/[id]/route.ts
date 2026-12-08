@@ -10,9 +10,10 @@ import { userHasPermission, withAuth } from '@/lib/auth'
 import { serializeApi } from '@/lib/api-serializer'
 import { fetchProductSequences } from '@/lib/print/product-sequence'
 import { fetchUomSequences, resolveUomSequence } from '@/lib/print/uom-sequence'
+import { parseCreditNoteDate } from '@/lib/finance/credit-note-date'
 
 const INVOICE_TRACKED_FIELDS = [
-  'name', 'status', 'customerName', 'subtotalExTax', 'totalTax', 'totalIncTax',
+  'name', 'status', 'customerName', 'invoiceDate', 'subtotalExTax', 'totalTax', 'totalIncTax',
   'amountDue', 'paymentTerms', 'dueDate', 'postedAt',
 ]
 
@@ -86,6 +87,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       const ALLOWED = ['name', 'customerName', 'paymentTerms', 'dueDate']
       const updateData: Record<string, unknown> = {}
       for (const k of ALLOWED) if (data[k] !== undefined) updateData[k] = data[k]
+      if (data.invoiceDate !== undefined) {
+        if (before.status !== 'DRAFT') return NextResponse.json({ error: '发票确认后日期已锁定；如需更正，请先退回草稿' }, { status: 409 })
+        const invoiceDate = parseCreditNoteDate(data.invoiceDate)
+        if (!invoiceDate) return NextResponse.json({ error: '发票日期无效' }, { status: 400 })
+        updateData.invoiceDate = invoiceDate
+      }
       const editsFinancialContent = data.lines !== undefined || ['subtotalExTax', 'totalTax', 'totalIncTax'].some(k => data[k] !== undefined)
       if (editsFinancialContent) {
         if (before.status !== 'DRAFT') return NextResponse.json({ error: '只有草稿发票可以编辑明细和金额' }, { status: 409 })

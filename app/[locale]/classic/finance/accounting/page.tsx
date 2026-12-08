@@ -2,13 +2,12 @@
 import { useState } from 'react'
 import { DriverCashBoard } from '@/components/accounting/DriverCashBoard'
 import { WriteOffBoard } from '@/components/accounting/WriteOffBoard'
+import ReceiptManifestBoard from '@/components/accounting/ReceiptManifestBoard'
 
 const FLOW_STEPS = [
-  { step: 1, icon: '📋', title: '看待核销清单', desc: '下方列出所有已出发（配送中/已完成）还没核销的单，不限日期；可按日期或司机打印交给司机追单' },
-  { step: 2, icon: '🚚', title: '司机带回签收单/现金', desc: '司机送货回来后，签收单（纸质）与收款交到会计手里' },
-  { step: 3, icon: '💰', title: '钱：核对后确认', desc: '按司机 × 送货日核对现金/转账金额（前几天没确认的也一直列着），无误后点「确认」——真正入账，不可撤销' },
-  { step: 4, icon: '📷', title: '单：扫码标记待确认', desc: '扫码枪逐单扫，比对今日所有送出去的单，扫中先标记「待确认」' },
-  { step: 5, icon: '✅', title: '单：确认核销 / 退回核实', desc: '核对无误点「确认核销」；单据有问题点「退回核实」并写明原因' },
+  { step: 1, icon: '📷', title: '扫描纸单与逐单点收', desc: '扫码登记客户/订单实收及现金、转账，查看应回与缺单' },
+  { step: 2, icon: '🗂️', title: '会计分类', desc: '需调整、无改动已付款、无改动未付款' },
+  { step: 3, icon: '✅', title: '会计核销', desc: '使用已登记的逐单收款核销发票并入账' },
 ]
 
 /**
@@ -22,32 +21,44 @@ const FLOW_STEPS = [
 export default function AccountingPage() {
   const [showGuide, setShowGuide] = useState(true)
   const [businessDate, setBusinessDate] = useState<string | null>(null)
+  const [writeOffRefreshKey, setWriteOffRefreshKey] = useState(0)
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded border border-gray-200 shadow-sm overflow-hidden">
+    <div className="space-y-5">
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <button className="w-full flex items-center justify-between px-5 py-3 bg-gray-50 hover:bg-gray-100 transition-colors" onClick={() => setShowGuide(g => !g)}>
-          <span className="font-semibold text-gray-700 text-sm">📌 会计核销业务流程指引</span>
+          <span className="font-semibold text-gray-700 text-sm">📌 三步业务流程</span>
           <span className="text-xs" style={{ color: '#875A7B' }}>{showGuide ? '收起 ▲' : '展开 ▼'}</span>
         </button>
         {showGuide && (
-          <div className="px-5 py-4 grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
             {FLOW_STEPS.map((s, i) => (
-              <div key={s.step} className="relative flex flex-col items-center text-center">
-                {i < FLOW_STEPS.length - 1 && (
-                  <div className="absolute top-5 left-[calc(50%+20px)] w-[calc(100%-20px)] h-0.5 bg-gray-200 -z-0" />
-                )}
-                <div className="w-10 h-10 rounded-full bg-gray-100 border-2 border-gray-300 flex items-center justify-center text-lg z-10">{s.icon}</div>
-                <div className="mt-2 text-xs font-semibold text-gray-700">{s.title}</div>
-                <div className="mt-1 text-xs text-gray-500 leading-tight">{s.desc}</div>
+              <div key={s.step} className={`rounded-lg border p-4 ${['border-sky-200 bg-sky-50', 'border-violet-200 bg-violet-50', 'border-emerald-200 bg-emerald-50'][i]}`}>
+                <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-lg shadow-sm">{s.icon}</span><span className="text-xs font-bold uppercase tracking-wide text-gray-500">步骤 {s.step}</span></div>
+                <div className="mt-2 text-sm font-semibold text-gray-800">{s.title}</div>
+                <div className="mt-1 text-xs leading-relaxed text-gray-600">{s.desc}</div>
               </div>
             ))}
           </div>
         )}
       </div>
 
-      <WriteOffBoard businessDate={businessDate} />
-      <DriverCashBoard onBusinessDate={setBusinessDate} />
+      <ReceiptManifestBoard onReconciled={() => setWriteOffRefreshKey(key => key + 1)} />
+
+      <section className="overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-sm">
+        <div className="border-b border-emerald-200 bg-emerald-50 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-sm font-bold text-white">3</span>
+            <div><h2 className="font-semibold text-emerald-950">会计核销与入账</h2><p className="mt-0.5 text-sm text-emerald-800">使用第一步登记的客户/订单实收及收款方式，将已付款订单分配到对应发票。无需重复点收。</p></div>
+          </div>
+        </div>
+        <div className="p-4"><DriverCashBoard onBusinessDate={setBusinessDate} /></div>
+      </section>
+
+      <details className="group overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <summary className="cursor-pointer bg-gray-50 px-5 py-4 text-sm font-semibold text-gray-700">配送单回收状态与退货异常处理</summary>
+        <div className="p-4"><WriteOffBoard key={writeOffRefreshKey} businessDate={businessDate} /></div>
+      </details>
     </div>
   )
 }
