@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db'
 import { withAuth, userHasPermission } from '@/lib/auth'
 import { markUnreportedReceiptIssues } from '@/lib/receipt-manifest'
 import { serializeApi } from '@/lib/api-serializer'
-import { toDayKey } from '@/lib/analytics/metrics'
+import { businessDayRange, toDayKey } from '@/lib/analytics/metrics'
 import { assertReturnReviewComplete, lockReturnOrders, returnError } from '@/lib/return-invoice-guard'
 
 const permissions = ['finance.write_off.confirm', 'dispatch.goods_return.review'] as const
@@ -14,8 +14,21 @@ export async function GET(req: Request) {
   return withAuth(req, async () => {
     const date = new URL(req.url).searchParams.get('date') || toDayKey(new Date())
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NextResponse.json({ error: '日期无效' }, { status: 400 })
+    // Paper returns follow the order's delivery date. A trip can be dispatched
+    // on a different day (or have old orders assigned later), so filtering the
+    // manifest's departure businessDate hides the slips finance is looking for.
+    const { start, end } = businessDayRange(new Date(`${date}T12:00:00Z`))
+    const deliveryOrderIds = (await prisma.order.findMany({
+      where: { deliveryDate: { gte: start, lt: end } }, select: { id: true },
+    })).map(order => order.id)
     const [manifests, claims, reviews, exceptions, legacyIssues] = await Promise.all([
-      prisma.receiptManifest.findMany({ where: { businessDate: date }, include: { entries: { orderBy: { orderCode: 'asc' } } }, orderBy: { departedAt: 'asc' } }),
+      deliveryOrderIds.length ? prisma.receiptManifest.findMany({
+        where: { entries: { some: { orderId: { in: deliveryOrderIds } } } },
+        include: {
+          entries: { where: { orderId: { in: deliveryOrderIds } }, orderBy: { orderCode: 'asc' } },
+          _count: { select: { entries: true } },
+        }, orderBy: { departedAt: 'asc' },
+      }) : Promise.resolve([]),
       prisma.returnIntake.findMany({ where: { status: { in: ['OPEN', 'CUSTOMER_IDENTIFIED'] } }, select: { id: true, customerName: true, productName: true, createdAt: true, vehiclePlate: true, candidateOrderIds: true }, orderBy: { createdAt: 'asc' } }),
       prisma.orderReturn.findMany({ where: { status: { in: ['PENDING_REVIEW', 'WAREHOUSE_PENDING'] } }, select: { id: true, orderId: true, productName: true, createdAt: true, status: true }, orderBy: { createdAt: 'asc' } }),
       prisma.receiptManifest.findMany({ where: { OR: [
@@ -44,7 +57,8 @@ export async function GET(req: Request) {
     const pending = new Set(reviews.map(ret => ret.orderId))
     const unresolvedPhotos = new Set(claims.flatMap(claim => claim.candidateOrderIds))
     return NextResponse.json(serializeApi({ date, claims, reviews, exceptions, legacyIssues, manifests: manifests.map(manifest => ({
-      ...manifest, unmatchedDiscoveries: unclaimedDetections.get(manifest.tripId) ?? 0, entries: manifest.entries.map(entry => {
+      ...manifest, businessDate: date, canCloseScan: manifest.entries.length === manifest._count.entries,
+      unmatchedDiscoveries: unclaimedDetections.get(manifest.tripId) ?? 0, entries: manifest.entries.map(entry => {
         const paperPending = Boolean(entry.paperIssue && !entry.paperReviewedAt)
         const problem = hasReturn.has(entry.orderId) || unresolvedPhotos.has(entry.orderId) || Boolean(entry.paperIssue) || byOrder.get(entry.orderId) === 'ISSUE'
         const held = pending.has(entry.orderId) || unresolvedPhotos.has(entry.orderId) || paperPending || byOrder.get(entry.orderId) === 'ISSUE'
@@ -150,6 +164,8 @@ export async function POST(req: Request) {
       const tripId = typeof body.tripId === 'string' ? body.tripId : ''
       if (!tripId) returnError('请选择司机行程', 400)
 
+      const selectedDate = typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : null
+      if (body.date != null && !selectedDate) returnError('日期无效', 400)
       const manifest = await prisma.receiptManifest.findUnique({ where: { tripId }, select: { entries: { select: { orderId: true, orderCode: true } } } })
       if (!manifest) returnError('应回清单不存在', 404)
 
@@ -194,7 +210,18 @@ export async function POST(req: Request) {
       }
 
       if (body.action !== 'scan' || !Array.isArray(body.scans) || body.scans.length > 1000) returnError('请选择有效扫码批次', 400)
-      const byCode = new Map(manifest.entries.filter(entry => entry.orderCode).map(entry => [entry.orderCode!.toUpperCase(), entry.orderId]))
+      let entriesForDate = manifest.entries
+      if (selectedDate) {
+        const { start, end } = businessDayRange(new Date(`${selectedDate}T12:00:00Z`))
+        const ordersForDate = await prisma.order.findMany({ where: { id: { in: manifest.entries.map(entry => entry.orderId) }, deliveryDate: { gte: start, lt: end } }, select: { id: true } })
+        const idsForDate = new Set(ordersForDate.map(order => order.id))
+        entriesForDate = manifest.entries.filter(entry => idsForDate.has(entry.orderId))
+        if (!entriesForDate.length) returnError('此行程没有所选配送日期的应回单，请重新选择日期', 409)
+        if (body.close === true && entriesForDate.length !== manifest.entries.length) {
+          returnError('此行程包含其他配送日期的订单，不能按单日关闭扫码；请先核对行程订单日期', 409)
+        }
+      }
+      const byCode = new Map(entriesForDate.filter(entry => entry.orderCode).map(entry => [entry.orderCode!.toUpperCase(), entry.orderId]))
       const scanned = new Map<string, string | null>()
       const unknown = new Set<string>()
       for (const item of body.scans) {
