@@ -33,6 +33,7 @@ interface Manifest {
   actualReceived: number | null
   returnPieces: number | null
   scanClosedAt: string | null
+  canCloseScan?: boolean
   unmatchedDiscoveries: number
   entries: Entry[]
 }
@@ -115,6 +116,9 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
   const daily = useMemo(() => {
     const rows = new Map<string, { driver: string; expected: number; returned: number; missing: number; due: number; received: number; recorded: number; pieces: number; unreported: number; pendingHandover: boolean }>()
     for (const trip of data?.manifests ?? []) {
+      // Handover totals belong to the whole trip. Do not compare them against a
+      // partial set of orders if a trip contains orders for multiple dates.
+      if (trip.canCloseScan === false) continue
       const key = trip.driverId || trip.driverName || 'unassigned'
       const row = rows.get(key) ?? { driver: trip.driverName || '未分配', expected: 0, returned: 0, missing: 0, due: 0, received: 0, recorded: 0, pieces: 0, unreported: 0, pendingHandover: false }
       row.expected += trip.entries.length
@@ -148,15 +152,21 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
         <div className="space-y-4 p-5">
       <div className="flex flex-wrap gap-3">
         <label>配送日期 <input type="date" className="rounded border p-1" value={date} disabled={busy} onChange={event => {
+          const nextDate = event.target.value
+          setDate(nextDate)
+          setData(null)
+          setTripId('')
           resetInputs()
-          if (event.target.value) void run(() => load(event.target.value), '', false)
+          if (nextDate) void run(() => load(nextDate), '', false)
         }} /></label>
+        <span className="self-center text-xs text-gray-500">按订单配送日期自动筛选应回单</span>
         <label>司机行程 <select className="rounded border p-1" value={tripId} disabled={busy} onChange={event => { resetInputs(); setTripId(event.target.value) }}>
           <option value="">请选择</option>
           {data?.manifests.map(row => <option key={row.tripId} value={row.tripId}>{row.driverName ?? '未分配'} · {row.vehiclePlate ?? '无车牌'} · {new Date(row.departedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</option>)}
         </select></label>
       </div>
       {feedback && <p role="status" className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">{feedback}</p>}
+      {data && data.manifests.length === 0 && <p role="status" className="rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">所选配送日期没有找到应回单。</p>}
       {manifest && <>
         {canScan && !manifest.handedOverAt && <div className="flex flex-wrap items-center gap-3 rounded bg-gray-50 p-3">
           <label><input type="checkbox" checked={paper} onChange={event => setPaper(event.target.checked)} /> 签收单已交</label>
@@ -176,20 +186,21 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
             setScans(previous => ({ ...previous, [key]: issue.trim() || (paperMarked ? '纸质签收单有手写问题' : previous[key] || '') }))
             setCode(''); setIssue(''); setPaperMarked(false); setFeedback('')
           }}>
-            <input aria-label="扫码单号" placeholder="扫码枪或输入单号" value={code} onChange={event => setCode(event.target.value)} className="rounded border p-1.5" />
-            <label className="text-sm"><input type="checkbox" checked={paperMarked} onChange={event => setPaperMarked(event.target.checked)} /> 纸上有标记</label>
-            <input aria-label="纸单手写问题" placeholder="纸上有标记时填写" value={issue} onChange={event => setIssue(event.target.value)} className="rounded border p-1.5" />
-            <button className={BUTTON} disabled={busy}>加入批次</button>
+            <input aria-label="扫码单号" placeholder="扫码枪或输入单号" value={code} onChange={event => setCode(event.target.value)} className="rounded border p-1.5" disabled={busy || manifest.canCloseScan === false} />
+            <label className="text-sm"><input type="checkbox" checked={paperMarked} onChange={event => setPaperMarked(event.target.checked)} disabled={busy || manifest.canCloseScan === false} /> 纸上有标记</label>
+            <input aria-label="纸单手写问题" placeholder="纸上有标记时填写" value={issue} onChange={event => setIssue(event.target.value)} className="rounded border p-1.5" disabled={busy || manifest.canCloseScan === false} />
+            <button className={BUTTON} disabled={busy || manifest.canCloseScan === false}>加入批次</button>
             <span className="text-sm">待提交 {Object.keys(scans).length} 张</span>
           </form>
           {Object.keys(scans).length > 0 && <details className="text-sm"><summary>本批扫码明细</summary>
             {Object.entries(scans).map(([key, note]) => <div className="flex items-center gap-2" key={key}><span className="w-32">{key}</span><input aria-label={`${key} 手写问题`} placeholder="纸上有标记时填写" className="rounded border p-1" value={note} onChange={event => setScans(previous => ({ ...previous, [key]: event.target.value }))} /><button type="button" onClick={() => setScans(previous => { const next = { ...previous }; delete next[key]; return next })}>移除</button></div>)}
           </details>}
           <div className="flex flex-wrap gap-2">
-            <button className={BUTTON} disabled={busy || (Boolean(manifest.scanClosedAt) && !Object.keys(scans).length)} onClick={() => void run(async () => {
-              await apiPost('/api/accounting/receipt-manifests', { action: 'scan', tripId, close: true, scans: Object.entries(scans).map(([entryCode, paperIssue]) => ({ code: entryCode, paperIssue })) })
+            <button className={BUTTON} disabled={busy || manifest.canCloseScan === false || (Boolean(manifest.scanClosedAt) && !Object.keys(scans).length)} onClick={() => void run(async () => {
+              await apiPost('/api/accounting/receipt-manifests', { action: 'scan', tripId, date, close: true, scans: Object.entries(scans).map(([entryCode, paperIssue]) => ({ code: entryCode, paperIssue })) })
               setScans({})
             }, '扫码已入账，未扫到的应回单列入缺单。')}>{manifest.scanClosedAt ? '保存补交回单' : '完成扫码并判定缺单'}</button>
+            {manifest.canCloseScan === false && <p className="basis-full text-xs text-amber-700">此行程还包含其他配送日期的单据。当前可查看所选日期的应回单，但暂不能提交扫码或判定缺单；请先核对行程订单日期。</p>}
             <button className={BUTTON} disabled={busy || !ready.length} onClick={() => void run(async () => {
               const result = await apiPost<{ detail?: string }>('/api/orders/bulk', { action: 'mark_returned', status: 'RETURNED', ids: ready.map(entry => entry.orderId) })
               onReconciled?.()
