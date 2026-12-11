@@ -25,6 +25,7 @@ interface Entry {
 }
 interface Manifest {
   tripId: string
+  timeSlot?: string | null
   driverId: string | null
   driverName: string | null
   vehiclePlate: string | null
@@ -61,6 +62,8 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
   const canScan = !salesOnly && hasPermission(ability, 'finance.write_off.confirm')
   const canReview = hasPermission(ability, 'dispatch.goods_return.review')
   const [expanded, setExpanded] = useState(!salesOnly)
+  const [scanSectionOpen, setScanSectionOpen] = useState(true)
+  const [classificationOpen, setClassificationOpen] = useState(false)
   const [date, setDate] = useState('')
   const [data, setData] = useState<BoardData | null>(null)
   const [tripId, setTripId] = useState('')
@@ -143,12 +146,14 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
     </button>}
     {expanded && <>
       <section className="overflow-hidden rounded-xl border border-sky-200 bg-white shadow-sm">
-        <div className="border-b border-sky-200 bg-sky-50 px-5 py-4">
+        <button type="button" aria-expanded={scanSectionOpen} className="w-full border-b border-sky-200 bg-sky-50 px-5 py-4 text-left hover:bg-sky-100/70" onClick={() => setScanSectionOpen(open => !open)}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-600 text-sm font-bold text-white">1</span>
-            <div><h2 className="font-semibold text-sky-950">扫描纸单与逐单点收</h2><p className="mt-0.5 text-sm text-sky-800">扫描带回的订单纸单，同时记录每位客户/订单的实收金额和收款方式；未扫描的单据会列为缺单。</p></div>
+            <div className="min-w-0 flex-1"><h2 className="font-semibold text-sky-950">扫描纸单与逐单点收</h2><p className="mt-0.5 text-sm text-sky-800">扫描带回的订单纸单，同时记录每位客户/订单的实收金额和收款方式；未扫描的单据会列为缺单。</p></div>
+            <span className="ml-auto text-xs font-medium text-sky-800">{scanSectionOpen ? '收起 ▲' : '展开 ▼'}</span>
           </div>
-        </div>
+        </button>
+        {scanSectionOpen && <>
         <div className="space-y-4 p-5">
       <div className="flex flex-wrap gap-3">
         <label>配送日期 <input type="date" className="rounded border p-1" value={date} disabled={busy} onChange={event => {
@@ -162,12 +167,33 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
         <span className="self-center text-xs text-gray-500">按订单配送日期自动筛选应回单</span>
         <label>司机行程 <select className="rounded border p-1" value={tripId} disabled={busy} onChange={event => { resetInputs(); setTripId(event.target.value) }}>
           <option value="">请选择</option>
-          {data?.manifests.map(row => <option key={row.tripId} value={row.tripId}>{row.driverName ?? '未分配'} · {row.vehiclePlate ?? '无车牌'} · {new Date(row.departedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</option>)}
+          {data?.manifests.map(row => <option key={row.tripId} value={row.tripId}>{row.driverName ?? '未分配'} · {row.timeSlot === 'AM' ? '上午' : row.timeSlot === 'PM' ? '下午' : '时段未设'} · {row.vehiclePlate ?? '无车牌'} · {new Date(row.departedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</option>)}
         </select></label>
       </div>
+      {manifest && <div className="flex flex-wrap items-center gap-2 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950">
+        <span className="font-semibold">当前行程：{manifest.driverName ?? '未分配'} · {manifest.timeSlot === 'AM' ? '上午配送' : manifest.timeSlot === 'PM' ? '下午配送' : '配送时段未设置'}</span>
+        <span className="text-sky-800">{manifest.vehiclePlate ?? '无车牌'} · {new Date(manifest.departedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+      </div>}
       {feedback && <p role="status" className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">{feedback}</p>}
       {data && data.manifests.length === 0 && <p role="status" className="rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">所选配送日期没有找到应回单。</p>}
       {manifest && <>
+        {canScan && <div className="rounded-lg border-2 border-sky-300 bg-sky-50/60 p-3">
+          <div className="mb-2 text-sm font-semibold text-sky-950">第一步 · 扫描回单</div>
+          <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+            event.preventDefault()
+            const key = code.trim().toUpperCase()
+            if (!key) return
+            if (!manifest.entries.some(entry => entry.orderCode?.toUpperCase() === key)) { setFeedback(`单号 ${key} 不在此行程应回清单`); return }
+            setScans(previous => ({ ...previous, [key]: issue.trim() || (paperMarked ? '纸质签收单有手写问题' : previous[key] || '') }))
+            setCode(''); setIssue(''); setPaperMarked(false); setFeedback('')
+          }}>
+            <input aria-label="扫码单号" placeholder="点击此处后用扫码枪扫描单号" value={code} onChange={event => setCode(event.target.value)} className="min-w-64 flex-1 rounded border border-sky-300 bg-white p-2" disabled={busy || manifest.canCloseScan === false} />
+            <label className="text-sm"><input type="checkbox" checked={paperMarked} onChange={event => setPaperMarked(event.target.checked)} disabled={busy || manifest.canCloseScan === false} /> 纸上有标记</label>
+            <input aria-label="纸单手写问题" placeholder="纸上有标记时填写" value={issue} onChange={event => setIssue(event.target.value)} className="rounded border p-2" disabled={busy || manifest.canCloseScan === false} />
+            <button className="rounded bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" disabled={busy || manifest.canCloseScan === false}>加入批次</button>
+            <span className="text-sm font-medium text-sky-950">待提交 {Object.keys(scans).length} 张</span>
+          </form>
+        </div>}
         {canScan && !manifest.handedOverAt && <div className="flex flex-wrap items-center gap-3 rounded bg-gray-50 p-3">
           <label><input type="checkbox" checked={paper} onChange={event => setPaper(event.target.checked)} /> 签收单已交</label>
           <label><input type="checkbox" checked={goods} onChange={event => setGoods(event.target.checked)} /> 退货实物已交接</label>
@@ -178,20 +204,6 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
           }), '已完成交接')}>确认三项交接</button>
         </div>}
         {canScan && <>
-          <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
-            event.preventDefault()
-            const key = code.trim().toUpperCase()
-            if (!key) return
-            if (!manifest.entries.some(entry => entry.orderCode?.toUpperCase() === key)) { setFeedback(`单号 ${key} 不在此行程应回清单`); return }
-            setScans(previous => ({ ...previous, [key]: issue.trim() || (paperMarked ? '纸质签收单有手写问题' : previous[key] || '') }))
-            setCode(''); setIssue(''); setPaperMarked(false); setFeedback('')
-          }}>
-            <input aria-label="扫码单号" placeholder="扫码枪或输入单号" value={code} onChange={event => setCode(event.target.value)} className="rounded border p-1.5" disabled={busy || manifest.canCloseScan === false} />
-            <label className="text-sm"><input type="checkbox" checked={paperMarked} onChange={event => setPaperMarked(event.target.checked)} disabled={busy || manifest.canCloseScan === false} /> 纸上有标记</label>
-            <input aria-label="纸单手写问题" placeholder="纸上有标记时填写" value={issue} onChange={event => setIssue(event.target.value)} className="rounded border p-1.5" disabled={busy || manifest.canCloseScan === false} />
-            <button className={BUTTON} disabled={busy || manifest.canCloseScan === false}>加入批次</button>
-            <span className="text-sm">待提交 {Object.keys(scans).length} 张</span>
-          </form>
           {Object.keys(scans).length > 0 && <details className="text-sm"><summary>本批扫码明细</summary>
             {Object.entries(scans).map(([key, note]) => <div className="flex items-center gap-2" key={key}><span className="w-32">{key}</span><input aria-label={`${key} 手写问题`} placeholder="纸上有标记时填写" className="rounded border p-1" value={note} onChange={event => setScans(previous => ({ ...previous, [key]: event.target.value }))} /><button type="button" onClick={() => setScans(previous => { const next = { ...previous }; delete next[key]; return next })}>移除</button></div>)}
           </details>}
@@ -253,16 +265,19 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
         </table>
       </div>}
         </div>
+        </>}
       </section>
 
       {!salesOnly && <section className="overflow-hidden rounded-xl border border-violet-200 bg-white shadow-sm">
-        <div className="border-b border-violet-200 bg-violet-50 px-5 py-4">
+        <button type="button" aria-expanded={classificationOpen} className="w-full border-b border-violet-200 bg-violet-50 px-5 py-4 text-left hover:bg-violet-100/70" onClick={() => setClassificationOpen(open => !open)}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-600 text-sm font-bold text-white">2</span>
-            <div><h2 className="font-semibold text-violet-950">会计分类</h2><p className="mt-0.5 text-sm text-violet-800">把已扫描订单分为三类。需调整订单先处理；未付款订单按客户账期归档，实收点收已在第一步完成。</p></div>
+            <div className="min-w-0 flex-1"><h2 className="font-semibold text-violet-950">会计分类</h2><p className="mt-0.5 text-sm text-violet-800">把已扫描订单分为三类。需调整订单先处理；未付款订单按客户账期归档，实收点收已在第一步完成。</p></div>
+            <span className="ml-auto text-xs font-medium text-violet-800">{classificationOpen ? '收起 ▲' : '展开 ▼'}</span>
           </div>
           {!manifest?.scanClosedAt && <p className="mt-3 rounded border border-violet-200 bg-white/70 px-3 py-2 text-xs text-violet-900">完成第一步的纸单扫描并判定缺单后，这里会显示可分类订单。</p>}
-        </div>
+        </button>
+        {classificationOpen && <>
         <div className="grid gap-3 p-5 xl:grid-cols-4">
           {ACCOUNTING_CLASSES.map(group => {
             const entries = (manifest?.entries ?? []).filter(entry => entry.scannedAt && (entry.accountingClass ?? '') === group.value)
@@ -288,6 +303,7 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
             </div>
           })}
         </div>
+        </>}
       </section>}
       {data && <details className="text-sm"><summary className="font-medium">异常待办</summary>
         <ul className="space-y-1">

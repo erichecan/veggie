@@ -20,6 +20,7 @@ const FLOW_STEPS = [
  */
 export default function AccountingPage() {
   const [showGuide, setShowGuide] = useState(true)
+  const [cashSectionOpen, setCashSectionOpen] = useState(false)
   const [businessDate, setBusinessDate] = useState<string | null>(null)
   const [writeOffRefreshKey, setWriteOffRefreshKey] = useState(0)
 
@@ -46,13 +47,14 @@ export default function AccountingPage() {
       <ReceiptManifestBoard onReconciled={() => setWriteOffRefreshKey(key => key + 1)} />
 
       <section className="overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-sm">
-        <div className="border-b border-emerald-200 bg-emerald-50 px-5 py-4">
+        <button type="button" aria-expanded={cashSectionOpen} className="w-full border-b border-emerald-200 bg-emerald-50 px-5 py-4 text-left hover:bg-emerald-100/70" onClick={() => setCashSectionOpen(open => !open)}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-sm font-bold text-white">3</span>
-            <div><h2 className="font-semibold text-emerald-950">会计核销与入账</h2><p className="mt-0.5 text-sm text-emerald-800">使用第一步登记的客户/订单实收及收款方式，将已付款订单分配到对应发票。无需重复点收。</p></div>
+            <div className="min-w-0 flex-1"><h2 className="font-semibold text-emerald-950">会计核销与入账</h2><p className="mt-0.5 text-sm text-emerald-800">使用第一步登记的客户/订单实收及收款方式，将已付款订单分配到对应发票。无需重复点收。</p></div>
+            <span className="ml-auto text-xs font-medium text-emerald-800">{cashSectionOpen ? '收起 ▲' : '展开 ▼'}</span>
           </div>
-        </div>
-        <div className="p-4"><DriverCashBoard onBusinessDate={setBusinessDate} /></div>
+        </button>
+        {cashSectionOpen && <div className="p-4"><DriverCashBoard onBusinessDate={setBusinessDate} /></div>}
       </section>
 
       <details className="group overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
