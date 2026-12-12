@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="蔬菜批发管理系统帮助中心：按角色和业务闭环查找操作步骤、结果和异常处理。">
+<title>Veggie 系统帮助中心</title>
+<style>
+:root{--ink:#202b3c;--muted:#64748b;--line:#e2e8f0;--paper:#fff;--canvas:#f5f7fb;--plum:#875a7b;--plum-pale:#f5eef4;--blue:#176b9c;--blue-pale:#edf7fc;--green:#16734b;--green-pale:#edf8f2;--amber:#955b06;--amber-pale:#fff7e8;--red:#b43838;--shadow:0 8px 28px #17263a0d}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}.shell{max-width:1440px;margin:0 auto;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}.sidebar{position:sticky;top:0;height:100vh;overflow:auto;background:#fff;border-right:1px solid var(--line);padding:24px 18px}.brand{font-size:17px;font-weight:800;letter-spacing:.01em}.brand small{display:block;color:var(--muted);font-size:11px;font-weight:500}.search{position:sticky;top:0;background:#fff;padding:14px 0 10px;z-index:2}.search input{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:inherit;font-size:13px;outline:none}.search input:focus{border-color:var(--plum);box-shadow:0 0 0 3px #875a7b18}.nav-title{margin:18px 8px 6px;color:#94a3b8;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.nav a{display:block;border-radius:7px;padding:7px 9px;color:#475569;font-size:13px}.nav a:hover,.nav a.active{background:var(--plum-pale);color:var(--plum);text-decoration:none}.main{min-width:0;padding:28px clamp(18px,4vw,60px) 72px}.hero{position:relative;overflow:hidden;border-radius:20px;padding:34px clamp(22px,4vw,52px);background:linear-gradient(115deg,#492e4d,#875a7b 60%,#a17b94);color:#fff;box-shadow:var(--shadow)}.hero:after{content:"";position:absolute;width:290px;height:290px;border:1px solid #ffffff26;border-radius:50%;right:-50px;top:-110px;box-shadow:0 0 0 36px #ffffff0d,0 0 0 74px #ffffff08}.eyebrow{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#f2dceb}.hero h1{font-size:clamp(28px,4vw,42px);line-height:1.15;margin:8px 0 12px}.hero p{max-width:760px;color:#f9eff7;margin:0}.hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}.pill{display:inline-flex;align-items:center;border:1px solid #ffffff45;border-radius:999px;padding:6px 11px;color:#fff;font-size:12px}.section{margin-top:38px;scroll-margin-top:20px}.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}.section h2{margin:0;font-size:24px;letter-spacing:-.02em}.section-intro{color:var(--muted);margin:3px 0 0}.eyebrow-dark{color:var(--plum);font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}.callout{border:1px solid #eadbe8;border-left:4px solid var(--plum);border-radius:10px;background:#fff;padding:13px 16px;color:#4e4050}.role-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.role-card,.workflow,.module-card{background:var(--paper);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}.role-card{padding:16px}.role-card h3{margin:0 0 4px;font-size:16px}.role-card p{margin:0;color:var(--muted);font-size:12px}.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.tag{display:inline-block;border-radius:999px;background:#f1f5f9;padding:3px 8px;color:#536175;font-size:11px}.role-links{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}.role-links a{border:1px solid var(--line);border-radius:7px;padding:5px 8px;font-size:11px}.flowline{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:16px 0}.flowstep{position:relative;border:1px solid var(--line);border-radius:10px;background:#fff;padding:12px 10px;min-height:94px}.flowstep:not(:last-child):after{content:"›";position:absolute;right:-10px;top:28px;z-index:1;color:#9a7a91;font-size:22px;font-weight:700}.flowstep b{display:block;font-size:12px}.flowstep span{display:block;color:var(--muted);font-size:11px;margin-top:4px}.workflow{margin:12px 0;overflow:hidden}.workflow summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:15px 17px;font-weight:700}.workflow summary::-webkit-details-marker{display:none}.workflow summary:after{content:"展开＋";margin-left:auto;color:var(--plum);font-size:12px;font-weight:600}.workflow[open] summary:after{content:"收起−"}.num{display:inline-grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border-radius:9px;background:var(--plum-pale);color:var(--plum);font-size:12px}.workflow-body{border-top:1px solid var(--line);padding:16px 18px 20px}.workflow-body h4{margin:15px 0 6px;font-size:13px}.workflow-body h4:first-child{margin-top:0}.steps{list-style:none;padding:0;margin:0;counter-reset:step}.steps li{position:relative;padding:0 0 14px 38px;counter-increment:step}.steps li:before{content:counter(step);position:absolute;left:0;top:0;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--blue-pale);color:var(--blue);font-size:11px;font-weight:800}.steps li:not(:last-child):after{content:"";position:absolute;left:12px;top:27px;bottom:1px;border-left:1px dashed #b9cfdd}.steps strong{color:#1d3145}.result,.rule,.warning{margin-top:10px;border-radius:9px;padding:11px 13px;font-size:13px}.result{background:var(--green-pale);color:#245d41}.rule{background:var(--blue-pale);color:#244d67}.warning{background:var(--amber-pale);color:#704c13}.warning b{color:var(--amber)}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px}.mini{border:1px solid var(--line);border-radius:10px;background:#fff;padding:14px}.mini h4{margin:0 0 7px}.mini p{margin:0;color:var(--muted);font-size:13px}.route{display:inline-block;margin-top:9px;font-size:11px;color:#64748b}.capture{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#e8edf2;max-height:none;margin:14px 0 6px}.capture img{display:block;width:100%;height:auto}.capture .mask{position:absolute;background:#d7dce5;border:1px solid #bcc5d1;color:#697586;border-radius:5px;display:grid;place-items:center;font-size:10px;letter-spacing:.05em}.capture .mask.trip{left:22%;top:18.5%;width:19%;height:5.6%}.capture .mask.orders{right:.5%;top:39%;width:19%;height:13%}.capture-note{font-size:11px;color:var(--muted);margin:0 0 12px}.image-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.image-card{margin:0;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}.image-card img{display:block;width:100%;max-height:300px;object-fit:contain;object-position:top;background:#f1f5f9}.image-card figcaption{padding:9px 12px;color:var(--muted);font-size:11px}.module-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.module-card{padding:14px}.module-card h3{margin:0 0 4px;font-size:14px}.module-card p{margin:0;color:var(--muted);font-size:12px}.module-card ul{margin:9px 0 0;padding-left:18px;color:#475569;font-size:12px}.module-card li{margin:3px 0}.badge{display:inline-block;margin-left:5px;border-radius:5px;background:#f1f5f9;padding:1px 6px;color:#64748b;font-size:10px;font-weight:600}.foot{margin-top:48px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:11px}.foot code{color:#475569}.empty{display:none!important}.print{border:1px solid #ffffff55;background:#ffffff12;border-radius:8px;color:#fff;padding:7px 12px;font:inherit;font-size:12px;cursor:pointer}.print:hover{background:#ffffff25}.hide-print{}
+@media(max-width:1020px){.shell{grid-template-columns:220px minmax(0,1fr)}.role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.flowline{grid-template-columns:repeat(3,minmax(0,1fr))}.flowstep:nth-child(3):after{display:none}}
+@media(max-width:720px){.shell{display:block}.sidebar{position:relative;height:auto;overflow:visible;border-right:0;border-bottom:1px solid var(--line);padding:15px 16px}.brand small{display:inline;margin-left:7px}.nav{display:flex;gap:4px;overflow:auto;white-space:nowrap}.nav-title{display:none}.nav a{flex:0 0 auto}.search{padding:12px 0 8px}.main{padding:16px 14px 46px}.hero{padding:25px 20px}.role-grid,.two-col,.module-grid,.image-grid{grid-template-columns:1fr}.flowline{grid-template-columns:repeat(2,minmax(0,1fr))}.flowstep:nth-child(odd):after{display:none}.section-head{display:block}.capture{max-height:none}}
+@media print{body{background:#fff;font-size:11pt}.shell{display:block;max-width:none}.sidebar,.hero-actions,.print,.nav{display:none!important}.main{padding:0}.hero{background:#fff;color:#222;border:1px solid #bbb;box-shadow:none;padding:20px}.hero p,.eyebrow{color:#444}.section{break-before:page;margin-top:15px}.workflow{break-inside:avoid;box-shadow:none}.workflow:not([open]) .workflow-body{display:block}.role-card,.module-card{box-shadow:none}.capture{max-height:none}.capture .mask{background:#eee}.flowstep{min-height:auto}.foot{break-before:page}}
+
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand">🥬 Veggie 帮助中心<small>按角色 · 按业务闭环</small></div>
+  <div class="search"><input id="search" type="search" placeholder="搜索流程、页面或关键词…" aria-label="搜索帮助中心"></div>
+  <div class="nav-title">快速浏览</div>
+  <nav class="nav" id="nav">
+    <a href="#start">从这里开始</a><a href="#map">端到端流程</a><a href="#roles">角色索引</a><a href="#workflows">业务闭环指南</a><a href="#catalog">模块目录</a><a href="#rules">容易混淆的规则</a>
+  </nav>
+</aside>
+<main class="main">
+  <header class="hero" id="start">
+    <div class="eyebrow">Product guide · 2026.12</div>
+    <h1>让每个角色都知道<br>下一步该做什么</h1>
+    <p>从餐馆下单到仓库、配送、收款、开票和分析。按你的岗位找到任务，沿着步骤完成一个业务闭环，并确认系统何时保存、何时拦截、结果会流向哪里。</p>
+    <div class="hero-actions"><span class="pill">12 种角色类型</span><span class="pill">角色入口 + 业务闭环双导航</span><span class="pill">适合屏幕阅读与打印</span><button class="print" onclick="window.print()">打印 / 保存 PDF</button></div>
+  </header>
+
+  <section class="section" id="map">
+    <div class="section-head"><div><div class="eyebrow-dark">Big picture</div><h2>从一张订单到收款完成</h2><p class="section-intro">一条订单主线会跨越多个岗位；各岗位的指南会链接到同一条主线。</p></div></div>
+    <div class="flowline" aria-label="下单到收款的主要业务流程">
+      <div class="flowstep"><b>① 下单与确认</b><span>客户或销售提交订单，销售检查并确认</span></div>
+      <div class="flowstep"><b>② 分配与备货</b><span>安排配送批次、生成拣货波次</span></div>
+      <div class="flowstep"><b>③ 拣货与分货</b><span>仓库拣货，分货员按客户装箱</span></div>
+      <div class="flowstep"><b>④ 配送与签收</b><span>司机核货、送达、登记异常或退货</span></div>
+      <div class="flowstep"><b>⑤ 回单与开票</b><span>会计核纸单；系统生成发票草稿</span></div>
+      <div class="flowstep"><b>⑥ 收款与报表</b><span>核对司机交款、分配到账款并复盘</span></div>
+    </div>
+    <div class="callout"><strong>怎么读：</strong>先按角色确认自己负责哪段，再打开具体闭环。闭环文章会说明输入、操作、成功信号、异常处理和交接给谁；页面按钮的细节会在截图旁标出。</div>
+  </section>
+
+  <section class="section" id="roles">
+    <div class="section-head"><div><div class="eyebrow-dark">Browse by role</div><h2>按角色找工作</h2><p class="section-intro">同一个人可以兼任多个角色；以下按常见工作职责归类，不代表账号只能有一个角色。</p></div></div>
+    <div class="role-grid">
+      <article class="role-card" data-search="餐馆 客户 门户 下单 订单 对账单">
+        <h3>🍽️ 餐馆 / 客户</h3><p>挑选商品、提交订单、跟进送货与查看账务。</p><div class="tags"><span class="tag">采购</span><span class="tag">我的订单</span><span class="tag">客户门户</span></div><div class="role-links"><a href="#customer-order">下单到提交</a><a href="#customer-track">跟进订单</a><a href="#customer-account">账务与贷记</a></div>
+      </article>
+      <article class="role-card" data-search="销售 SALES EXTERNAL_SALES 运营 订单 报价 客户 价格">
+        <h3>🧑‍💼 销售 / 外部销售</h3><p>录入客户需求、维护客户关系、跟进订单与异常。</p><div class="tags"><span class="tag">报价</span><span class="tag">销售单</span><span class="tag">客户和定价</span></div><div class="role-links"><a href="#sales-order">录入与确认</a><a href="#sales-customer">客户与价格</a><a href="#sales-exception">改单与贷记申请</a></div>
+      </article>
+      <article class="role-card" data-search="运营 OPERATOR 管理 商品 订单 波次 派车 财务 采购">
+        <h3>🏭 运营人员</h3><p>连接销售、仓库、配送与财务的日常负责人。</p><div class="tags"><span class="tag">销售管理</span><span class="tag">调度打印</span><span class="tag">商品采购</span></div><div class="role-links"><a href="#sales-order">订单主线</a><a href="#dispatch">派车与出发</a><a href="#catalog">模块目录</a></div>
+      </article>
+      <article class="role-card" data-search="调度 DISPATCH 司机 车辆 波次 行程 出发">
+        <h3>🚚 配送调度</h3><p>把已确认的订单分配到司机、车辆和配送时段。</p><div class="tags"><span class="tag">配送中心</span><span class="tag">司机行程</span><span class="tag">出发检查</span></div><div class="role-links"><a href="#dispatch">分配与出发</a><a href="#driver">司机交接</a></div>
+      </article>
+      <article class="role-card" data-search="拣货 PICKER 仓库 波次 拣货 短少">
+        <h3>📦 拣货员</h3><p>按波次清单找到商品，记录实拣数量和短少。</p><div class="tags"><span class="tag">拣货波次</span><span class="tag">商品差异</span></div><div class="role-links"><a href="#picking">开始并完成拣货</a></div>
+      </article>
+      <article class="role-card" data-search="分货 SORTER 装箱 客户 波次">
+        <h3>🧺 分货员</h3><p>把拣出的货按客户拆分、核对数量并交接配送。</p><div class="tags"><span class="tag">分货任务</span><span class="tag">客户装箱</span></div><div class="role-links"><a href="#sorting">完成分货</a></div>
+      </article>
+      <article class="role-card" data-search="司机 DRIVER 配送 签收 退货 异常 实收">
+        <h3>🚛 司机</h3><p>查看行程、核货、送达签收并报告退货或异常。</p><div class="tags"><span class="tag">配送任务</span><span class="tag">签收</span><span class="tag">退货申报</span></div><div class="role-links"><a href="#driver">配送与签收</a><a href="#return">退货闭环</a></div>
+      </article>
+      <article class="role-card" data-search="仓库 WAREHOUSE 库存 收货 盘点 调拨 退货">
+        <h3>🏬 仓库</h3><p>接收入库、库存准确性、盘点和退货实物核验。</p><div class="tags"><span class="tag">库存</span><span class="tag">采购收货</span><span class="tag">退货审核</span></div><div class="role-links"><a href="#inventory">采购收货和库存</a><a href="#return">核验退货实物</a></div>
+      </article>
+      <article class="role-card" data-search="财务 FINANCE 核销 收款 发票 供应商 贷记 对账">
+        <h3>💰 财务</h3><p>核对纸质回单与司机收款，处理应收、应付和贷记。</p><div class="tags"><span class="tag">核销管理</span><span class="tag">发票</span><span class="tag">供应商账单</span></div><div class="role-links"><a href="#finance">三步核销</a><a href="#finance-vendor">供应商账单</a><a href="#finance-credit">贷记与账本核对</a></div>
+      </article>
+      <article class="role-card" data-search="老板 BOSS 分析 报表 销售 利润 采购 备份">
+        <h3>📊 老板 / 管理者</h3><p>看经营结果、趋势、风险、应收应付与采购表现。</p><div class="tags"><span class="tag">经营总览</span><span class="tag">数据中心</span><span class="tag">分析报表</span></div><div class="role-links"><a href="#boss">报表怎么读</a></div>
+      </article>
+      <article class="role-card" data-search="系统管理员 OTHER 权限 用户 角色 设置">
+        <h3>🛠️ 系统管理员</h3><p>配置用户、角色权限和计量单位等基础设置。</p><div class="tags"><span class="tag">用户管理</span><span class="tag">权限</span><span class="tag">基础设置</span></div><div class="role-links"><a href="#admin">用户与权限</a><a href="#catalog">设置目录</a></div>
+      </article>
+      <article class="role-card" data-search="公告 BULLETIN 员工 通知">
+        <h3>📣 全体员工</h3><p>查看内部公告，按账号权限发布或维护公告。</p><div class="tags"><span class="tag">公告栏</span><span class="tag">消息提醒</span></div><div class="role-links"><a href="#catalog">公告与通知</a></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="workflows">
+    <div class="section-head"><div><div class="eyebrow-dark">Task guides</div><h2>按业务闭环操作</h2><p class="section-intro">每个闭环从“要完成什么”开始，不要求读者先理解数据库状态或技术术语。</p></div></div>
+
+    <details class="workflow" id="customer-order" open data-search="餐馆 客户 下单 购物车 价格 提交">
+      <summary><span class="num">01</span>客户：从选商品到提交订单</summary><div class="workflow-body"><ol class="steps"><li><strong>打开商品选购。</strong>客户登录后进入“商品选购”；按分类浏览或搜索商品。客户价格按账号关联的价格规则显示。</li><li><strong>选择商品和数量。</strong>加入购物车后检查商品、销售单位和数量；不同包装单位要以商品卡显示的单位为准。</li><li><strong>复核购物车。</strong>核对商品、数量、配送日期和合计金额；需要修改时先在购物车调整。</li><li><strong>选择付款方式并提交。</strong>按业务约定选择付款方式，确认订单。</li><li><strong>确认提交结果。</strong>进入“我的订单”查看新单及其状态；未出现在订单列表时不要重复提交，先刷新或联系销售检查。</li></ol><div class="result"><b>完成标志：</b>订单出现在“我的订单”，系统按客户账期和订单状态继续处理。</div><div class="warning"><b>常见边界：</b>提交后能否修改取决于订单所处的确认、拣货锁定阶段；若系统不允许编辑，请交由销售按改单流程处理，不要重复下单代替改单。</div><figure class="image-card"><img src="assets/customer-shop-mobile-20261020.png" alt="客户商品选购页移动端界面截图"><figcaption>客户商品选购的真实页面截图，采集于 2026-10-20；截图展示分类、商品卡与查看价格入口。具体商品数据为当时的页面样例。</figcaption></figure><a class="route" href="https://www.johnstonebros.ie/zh/classic/restaurant" target="_blank" rel="noreferrer">打开商品选购（登录后） ↗</a></div>
+    </details>
+
+    <details class="workflow" id="customer-track" data-search="餐馆 客户 我的订单 订单状态 配送">
+      <summary><span class="num">02</span>客户：查看订单状态与配送进度</summary><div class="workflow-body"><ol class="steps"><li>进入“我的订单”，按日期或状态找到订单。</li><li>查看订单详情，核对商品、数量、配送日期和订单状态。</li><li>配送中时关注司机送达状态；订单有数量差异或退货时，查看订单/贷记记录并联系销售。</li><li>如需改动已确认订单，尽早联系销售；系统会在拣货锁定、已经出发等节点限制修改。</li></ol><div class="result"><b>完成标志：</b>客户能确认订单处于待处理、配送或完成等阶段；账务问题另走对账单或贷记流程。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/restaurant/orders" target="_blank" rel="noreferrer">打开我的订单 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="customer-account" data-search="客户 门户 对账单 贷记 欠款">
+      <summary><span class="num">03</span>客户：查看对账单和贷记记录</summary><div class="workflow-body"><ol class="steps"><li>进入客户门户中的“对账单”或“贷记单”。</li><li>按日期查看发票、已分配付款、余额和贷记记录。</li><li>对金额或订单有疑问时，提供相关订单/发票编号联系销售或财务。</li><li>等待内部审核完成后重新打开页面查看状态；贷记申请不等于退款已支付。</li></ol><div class="rule"><b>业务边界：</b>贷记单是账务调整凭证；是否退款或抵扣，要看后续财务处理。</div></div>
+    </details>
+
+    <details class="workflow" id="sales-order" data-search="销售 报价 下单 确认 波次 订单">
+      <summary><span class="num">04</span>销售：从客户需求到可拣货订单</summary><div class="workflow-body"><ol class="steps"><li><strong>建立报价/录入订单。</strong>进入“下单”或“报价”，选择客户、配送日期，录入商品、销售单位和数量；需要时填写备注或批次。</li><li><strong>检查客户价格。</strong>核对客户价格类型、价格表规则和订单行价格；有异议时在提交前修正。</li><li><strong>复核并确认订单。</strong>确认客户、商品、数量、配送日期和付款方式后提交；订单进入待处理/待确认状态。</li><li><strong>按配送批次安排。</strong>在销售单或配送中心把订单分到司机时段；同一司机可有上午和下午等不同趟次。</li><li><strong>生成拣货波次。</strong>选择可处理的订单，生成波次，把汇总拣货任务交给仓库。</li><li><strong>检查后续状态。</strong>波次、拣货和配送状态会在相应模块更新；已打印锁定的批次通常需先解锁才能修改订单或车辆归属。</li></ol><div class="result"><b>完成标志：</b>订单已确认并进入波次/拣货流程，下一步由仓库和配送角色完成。</div><div class="warning"><b>拦截说明：</b>出现“已锁定”时不要反复提交修改；先到日销售中心打印中心解锁，再修改并重新打印。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/operator/quotations" target="_blank" rel="noreferrer">打开下单 / 报价 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="sales-customer" data-search="销售 客户 商品 价格表 价格 单位">
+      <summary><span class="num">05</span>销售：客户、商品与客户价格配置</summary><div class="workflow-body"><ol class="steps"><li><strong>先建客户。</strong>填写客户名称、地址、联系人和付款条件；确定价格策略及价格表。</li><li><strong>检查商品档案。</strong>维护名称、SKU、分类、税率、库存跟踪和销售/采购单位。</li><li><strong>维护价格表。</strong>设置全局折扣、固定价格或阶梯规则，注意规则的应用范围及优先级。</li><li><strong>绑定并验证。</strong>把价格表分配给客户，在价格预览或客户下单页抽查几个商品，确认最终价格来源符合预期。</li></ol><div class="rule"><b>区分两个字段：</b>Price Type 决定采用哪种定价策略；Pricelist 决定策略中的具体规则。配置后要从客户视角复核。</div><div class="rule"><b>截图状态：</b>商品导入具体表格会随字段版本变化；请使用页面当前下载的模板。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/operator/customers" target="_blank" rel="noreferrer">打开客户管理 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/products" target="_blank" rel="noreferrer">商品管理 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/pricelists" target="_blank" rel="noreferrer">价格表 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="sales-exception" data-search="销售 改单 贷记 申请 缺货 客诉">
+      <summary><span class="num">06</span>销售：处理改单、短少与贷记申请</summary><div class="workflow-body"><ol class="steps"><li>从订单详情或异常待办打开问题订单，确认订单状态、配送批次和是否已锁定。</li><li>未锁定且允许修改时，按客户确认结果调整商品或数量，并核对修改后的金额。</li><li>已经出发或已开票的订单，不通过直接改历史订单来掩盖差异；根据原因进入差异、退货审核或贷记申请。</li><li>提交贷记申请时选择准确来源，填写原因并附上必要证据。</li><li>跟踪审核结果；通过后仍需财务完成贷记单确认/入账。</li></ol><div class="warning"><b>不要混用：</b>退回纸质送货单、退回货物、贷记账务是三种不同业务事实，各自有独立流程。</div></div>
+    </details>
+
+    <details class="workflow" id="dispatch" data-search="调度 配送中心 司机 车辆 上午 下午 派车 出发 打印锁定">
+      <summary><span class="num">07</span>配送调度：分配司机和时段，检查后确认出发</summary><div class="workflow-body"><ol class="steps"><li>打开配送中心，选择业务日期或波次，检查未分配订单和各司机车辆列。</li><li>把订单/配送单分配到正确司机、车辆及时段；同一司机上午、下午的趟次要分别确认。</li><li>打印拣货/送货相关单据。打印锁定后，批次内容和司机归属受到保护。</li><li>处理好短少、替代和分货后，检查客户清单、装车与司机行程。</li><li>在确认出发前完成必要检查；出发会推进配送、订单和库存相关记录。</li><li>回到行程列表确认司机、时间和订单都落在正确趟次。</li></ol><div class="result"><b>完成标志：</b>生成司机行程并进入配送状态；库存扣减主要发生在确认出发这一节点。</div><div class="warning"><b>锁定是保护：</b>如果订单要改，先解锁→修改→重新打印；不要依赖打印单以外的口头记忆。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/operator/dispatch-console" target="_blank" rel="noreferrer">打开配送中心 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/trips" target="_blank" rel="noreferrer">司机行程 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="picking" data-search="拣货员 波次 拣货 短少 数量 提交">
+      <summary><span class="num">08</span>拣货员：开始波次、记录实拣并交接</summary><div class="workflow-body"><ol class="steps"><li>进入拣货任务，打开分配给自己的待处理波次。</li><li>按清单的商品、库位/类别和单位拣货；确认实物与清单一致。</li><li>逐项填实际拣出数量；缺货、损坏或替代商品按页面提供的差异入口记录，不要静默改数字。</li><li>检查待处理行和汇总数量，确保没有漏项。</li><li>点击完成/提交拣货，等待成功提示，再交给分货流程。</li></ol><div class="result"><b>完成标志：</b>波次显示拣货完成，分货员可在分货任务中接续处理。</div><div class="rule"><b>截图状态：</b>拣货和分货的当前可分享截图尚未整理；上方流程图说明两岗位的交接顺序。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/warehouse" target="_blank" rel="noreferrer">打开仓库任务 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="sorting" data-search="分货员 分货 按客户 装箱 完成">
+      <summary><span class="num">09</span>分货员：把波次货物分到各客户</summary><div class="workflow-body"><ol class="steps"><li>打开待分货任务，确认波次、客户清单和商品总量。</li><li>按商品逐项分配到对应客户/箱；不要把不同客户的货混在同一客户分项中。</li><li>逐客户检查实际分货数量。与原订单不同时登记差异并交销售处理。</li><li>全部客户分项核对完毕后完成分货。</li><li>确认行程/配送任务出现，再交由调度或司机接手。</li></ol><div class="result"><b>完成标志：</b>各客户有清晰的分货结果，订单可以进入配送准备。</div></div>
+    </details>
+
+    <details class="workflow" id="driver" data-search="司机 配送 行程 核货 送达 签收 实收">
+      <summary><span class="num">10</span>司机：从行程核货到客户签收</summary><div class="workflow-body"><ol class="steps"><li>登录后打开“配送任务”，确认司机姓名、车辆、配送日期和行程时段。</li><li>打开第一家客户，按送货单核对货物和数量；发现差异先记录异常，不要先点完成。</li><li>填写实收货款或按页面要求选收款方式；完成客户签收/签名步骤。</li><li>逐站点确认送达并提交签收资料。</li><li>所有站点完成后结束行程；途中退货、客户拒收或数量差异走异常申报入口。</li></ol><div class="result"><b>完成标志：</b>站点有送达结果和签收记录，行程结束后调度和财务能看到系统记录。</div><figure class="image-card"><img src="assets/driver-return-20260922.png" alt="司机在配送站点报告商品异常的测试界面截图"><figcaption>司机异常申报界面的真实测试截图，2026-09-22；截图中的司机、客户和商品均为测试样例。</figcaption></figure><div class="rule"><b>司机交款：</b>司机不再使用旧的独立交账/对账页面申报总数；财务按系统逐单记录汇总确认。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/driver" target="_blank" rel="noreferrer">打开司机配送任务 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="inventory" data-search="仓库 采购 收货 库存 入库 盘点 调拨 报废">
+      <summary><span class="num">11</span>仓库：采购收货、库存变动和盘点</summary><div class="workflow-body"><ol class="steps"><li><strong>收货：</strong>从采购单或待收货入口打开单据，逐行对照实物、单位和数量，登记实际收货结果。</li><li><strong>核验差异：</strong>短收、损坏或错货时按页面提示记录差异/备注，不能把未收商品记作已入库。</li><li><strong>库存管理：</strong>盘点、库存调整、调拨、批次和报废分别走对应模块；每次确认前检查商品、库位、单位和数量。</li><li><strong>提交并回看：</strong>保存后查看库存流水或对应记录，确认变动方向和数量正确。</li><li><strong>退货实物：</strong>司机/销售提交的退货先由仓库核实实际收到什么、数量和质量；实物收到不自动代表销售批准退款。</li></ol><div class="rule"><b>分清动作：</b>采购收货增加库存；订单出发时扣减库存；退货先验收，再由销售和财务完成各自审批/入账节点。</div><figure class="image-card"><img src="assets/warehouse-returns-20260922.png" alt="仓库核验司机申报退货的测试截图"><figcaption>仓库核验退货的真实测试截图，2026-09-22；背景及弹窗均为测试数据，按钮文案有中英文混合。</figcaption></figure><div class="route">模块入口：<a href="https://www.johnstonebros.ie/zh/classic/operator/purchases" target="_blank" rel="noreferrer">采购 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/inventory" target="_blank" rel="noreferrer">库存管理 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/warehouse/stock-take" target="_blank" rel="noreferrer">库存盘点 ↗</a></div></div>
+    </details>
+
+    <details class="workflow" id="purchase" data-search="采购 供应商 采购单 建议 询价 到货 收货 入库">
+      <summary><span class="num">11A</span>采购：从补货建议到供应商收货入库</summary><div class="workflow-body"><ol class="steps"><li><strong>准备采购来源。</strong>检查采购建议、年度/生鲜计划或人工需求；比较商品、单位、预计数量和所需日期。</li><li><strong>确认供应商与价格。</strong>在采购单选择供应商和商品，核对供应商商品别名、包装单位、单价、税和交期。</li><li><strong>提交采购单。</strong>复核订单行与总额后保存/确认，让供应商拿到明确的采购要求。</li><li><strong>收货验收。</strong>到货时从采购单或收货入口登记实收数量；短收、损坏或替代货要记录差异。</li><li><strong>完成入库并复核。</strong>确认收货记录和库存流水一致；有差异时按采购/库存异常流程跟进，不重复建立第二张采购单掩盖漏收。</li></ol><div class="result"><b>完成标志：</b>采购单与收货记录关联，实际收到的数量进入库存记录，可供后续订单拣货。</div><div class="rule"><b>角色交接：</b>采购负责买什么、向谁买；仓库负责实际收到什么、收到多少；财务根据供应商账单与付款凭证完成应付核对。</div><div class="route">入口：<a href="https://www.johnstonebros.ie/zh/classic/operator/purchases" target="_blank" rel="noreferrer">采购订单 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/purchases/suggestions" target="_blank" rel="noreferrer">采购建议 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/inventory/receive" target="_blank" rel="noreferrer">收货入库 ↗</a></div></div>
+    </details>
+
+    <details class="workflow" id="stocktake" data-search="仓库 盘点 库存 数量 差异 调整">
+      <summary><span class="num">11B</span>仓库：库存盘点与差异复核</summary><div class="workflow-body"><ol class="steps"><li>进入库存盘点，选择需要盘点的商品、库位或范围。</li><li>按现场实物逐项清点，记录实际计量单位和数量；重复包装要先统一单位口径。</li><li>对系统数量与实盘数量的差异进行复点，排除单位换算、未完成收货或未处理出库记录。</li><li>填写差异原因，按授权提交盘点调整。</li><li>查看盘点结果和库存流水，确认调整记录可追溯。</li></ol><div class="warning"><b>复核重点：</b>盘点差异会改动库存，提交前确认商品、单位、库位、正负方向和理由。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/warehouse/stock-take" target="_blank" rel="noreferrer">打开库存盘点 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="invoice-flow" data-search="订单 配送完成 自动草稿发票 过账 发票客户账期">
+      <summary><span class="num">12A</span>销售 / 财务：从配送完成到发票过账</summary><div class="workflow-body"><ol class="steps"><li>配送人员完成订单并登记实际送达数量/差异。</li><li>系统根据订单与已确认的业务事实生成发票草稿；如果有待处理退货/审核，过账会受到前置校验。</li><li>销售或财务检查客户、订单来源、实送数量、单价、税额、付款条款和合计。</li><li>发现数量/金额问题时回到差异或退货审批流程处理，再复核草稿。</li><li>确认无误后过账。发票进入应收账款，并可供收款分配。</li></ol><div class="result"><b>完成标志：</b>发票显示已过账；收款才可按规则分配到正式发票。</div><div class="warning"><b>不可跳过：</b>“配送完成”“回单已核销”“发票草稿”“发票过账”是不同事实；先完成对应业务检查，再进入下一步。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/finance/invoices" target="_blank" rel="noreferrer">打开发票 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="return" data-search="退货 退换货 司机 仓库 销售 财务 审核 库存 贷记">
+      <summary><span class="num">12</span>退货闭环：司机申报 → 仓库验收 → 销售审核 → 财务处理</summary><div class="workflow-body"><div class="flowline"><div class="flowstep"><b>司机 / 人工登记</b><span>说明原单、商品、数量与原因</span></div><div class="flowstep"><b>仓库核实实物</b><span>实收数量、质量、可再售/报废</span></div><div class="flowstep"><b>销售审核</b><span>批准、部分批准或拒绝并留原因</span></div><div class="flowstep"><b>财务确认</b><span>调整发票或生成贷记凭证</span></div><div class="flowstep"><b>库存处理</b><span>依仓库验收与财务确认结果入账</span></div><div class="flowstep"><b>闭环</b><span>订单、发票、库存和审计记录一致</span></div></div><ol class="steps"><li>司机在行程中选择受影响商品、数量和原因；需要时拍照并签名。历史货物可由仓库入口登记待匹配来源。</li><li>仓库核实实际收到的货物和数量，说明质量及处置去向；不符时填写原因后拒绝/退回核实。</li><li>销售根据原单、仓库验收资料与客户协商结果批准、部分批准或拒绝；需要写明处理依据。</li><li>财务核对申请来源与发票状态后确认。未开票、草稿发票和已过账发票走不同账务处理。</li><li>检查申请状态、订单实送量、库存流水和发票/贷记单，确保每个对象都完成对应步骤。</li></ol><div class="warning"><b>关键边界：</b>货物收到不等于退款批准；回单核销不等于货物退货；已过账发票不能通过改写原票来隐藏差额。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/operator/inventory" target="_blank" rel="noreferrer">仓库退货审核 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/credit-note-requests" target="_blank" rel="noreferrer">销售贷记申请 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/credit-notes" target="_blank" rel="noreferrer">财务贷记单 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="finance" data-search="财务 核销 纸单 扫码 司机 行程 上午 下午 收款 入账">
+      <summary><span class="num">13</span>财务：扫描回单、逐单点收、分类并确认司机交款</summary><div class="workflow-body"><ol class="steps"><li><strong>选配送日期和司机行程。</strong>按订单配送日期筛选；下拉中同一司机可能有上午和下午不同趟次，请核对时段、车牌和出发时间。</li><li><strong>扫描纸质送货单。</strong>把扫码枪光标放入单号框，扫描一张就加入本批；纸单有手写标记时填写原因。</li><li><strong>完成扫码批次。</strong>核对待提交数量，点“完成扫码并判定缺单”。未扫到的应回单会进入缺单区域；后续补交走“保存补交回单”。</li><li><strong>逐单登记实收。</strong>对已扫描订单登记实收金额和现金/转账/无收款。未付款订单录 €0，收款方式选“无”。</li><li><strong>会计分类。</strong>把订单归为“需调整”“无改动·已付款”或“无改动·未付款”；未付款类必须与 €0/无收款相符。</li><li><strong>查看第三步汇总。</strong>按司机 × 配送日核对现金、转账、逐单应收和未完成单据；关联草稿发票要先过账。</li><li><strong>二次确认入账。</strong>点“查看并确认入账”后再次核实，再点“确定入账”。确认会创建收款记录并分配到符合条件的发票，成功后列表显示确认人和时间。</li></ol><div class="result"><b>完成标志：</b>司机 × 配送日显示已确认；收款已按客户/订单记账。若有未扫码、未点收、未分类、需调整或草稿发票，系统会阻止确认。</div><div class="warning"><b>同名不同义：</b>“回单核销”是纸质送货单回收确认；“司机收款入账”是现金/转账记到发票，两者不是一个动作。入账后不可撤销，差错需人工冲正。</div><figure class="capture" aria-label="已遮挡敏感值的财务核销界面参考截图"><img src="assets/finance-accounting.png" alt="财务纸单扫码、司机行程和核对汇总布局截图"></figure><p class="capture-note">用户提供的页面截图，用于定位日期、司机行程、扫码区、分组和汇总区域。司机、客户、订单和金额信息已在图片文件中永久遮挡；该图拍于界面折叠改版前，当前版本默认展开第一步并在行程中显示上午/下午。</p><a class="route" href="https://www.johnstonebros.ie/zh/classic/finance/accounting" target="_blank" rel="noreferrer">打开财务核销管理 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="finance-vendor" data-search="财务 供应商 账单 付款 对账">
+      <summary><span class="num">14</span>财务：核对供应商账单并记录付款</summary><div class="workflow-body"><ol class="steps"><li>在供应商账单列表按供应商、日期或状态找单。</li><li>打开账单核对供应商、账期、明细、税额与采购/收货来源。</li><li>草稿状态下先修正内容；过账前确认金额和科目。</li><li>按实际付款凭证登记支付金额、日期和方式。</li><li>回到账单检查余额/付款状态与供应商账龄，差异另行核查。</li></ol><div class="warning"><b>留意状态：</b>草稿、已过账、已支付的可编辑范围不同；不要为了对平账目直接覆盖已过账凭证。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/finance/vendor-bills" target="_blank" rel="noreferrer">打开供应商账单 ↗</a></div>
+    </details>
+
+    <details class="workflow" id="finance-credit" data-search="财务 发票 贷记 账本核对 应收 过账">
+      <summary><span class="num">15</span>财务：发票、贷记单与账本核对</summary><div class="workflow-body"><ol class="steps"><li><strong>发票：</strong>检查订单来源、实际送达数量、客户、税额和付款条件，再按权限过账。</li><li><strong>贷记：</strong>从已审核申请核对原发票及退货/折让证据；草稿原票可按规则修正，已过账原票通过贷记单调整。</li><li><strong>账本核对：</strong>运行或筛选异常清单，按每项提示返回对应订单、发票、付款或库存来源修复。</li><li><strong>复核结果：</strong>修复后重新加载清单，确认异常消失或有明确后续负责人。</li></ol><div class="rule"><b>核对原则：</b>系统账本核对是发现断链的入口；要沿着来源单据查，不直接修改汇总数。</div><div class="route">入口：<a href="https://www.johnstonebros.ie/zh/classic/finance/invoices" target="_blank" rel="noreferrer">发票 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/operator/credit-notes" target="_blank" rel="noreferrer">贷记单 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/finance/ledger-check" target="_blank" rel="noreferrer">账本核对 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/finance/statements" target="_blank" rel="noreferrer">客户对账单 ↗</a></div></div>
+    </details>
+
+    <details class="workflow" id="boss" data-search="老板 管理者 报表 经营总览 销售 采购 毛利 应收 应付">
+      <summary><span class="num">16</span>管理者：从经营总览追到异常明细</summary><div class="workflow-body"><ol class="steps"><li>先看经营总览的日期范围、销售额、毛利、订单量、缺货和退货等指标。</li><li>遇到异常时，从卡片/报表链接下钻到销售、客户、司机、商品或供应商维度。</li><li>核对报表的口径说明：按下单日、配送日、过账日或收款日统计，结论会不同。</li><li>把需行动的异常交给负责的销售、仓库、配送或财务角色；报表用于定位，不代替业务审批。</li><li>处理后刷新相同时间范围，确认指标或明细已经变化。</li></ol><div class="rule"><b>查看顺序：</b>总览发现问题 → 专项分析找来源 → 回业务模块处理 → 再回报表验证。</div><div class="route">报表入口：<a href="https://www.johnstonebros.ie/zh/classic/boss" target="_blank" rel="noreferrer">数据中心 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/boss/overview" target="_blank" rel="noreferrer">经营总览 ↗</a> · <a href="https://www.johnstonebros.ie/zh/classic/boss/procurement-analysis" target="_blank" rel="noreferrer">进销对比分析 ↗</a></div></div>
+    </details>
+
+    <details class="workflow" id="admin" data-search="管理员 用户 权限 角色 授权 数据范围">
+      <summary><span class="num">17</span>管理员：给员工开账号和配置最小权限</summary><div class="workflow-body"><ol class="steps"><li>确认员工岗位、需要进入的页面和需要执行的动作，不直接复制其他人的全部权限。</li><li>在用户管理中新建或打开账号，设置姓名、邮箱和账号状态。</li><li>分配一个或多个业务角色，再按实际职责授权页面访问、读写/审批动作及数据范围。</li><li>用该员工账号验证目标页面能进入、必需动作可用、越权页面不可访问。</li><li>岗位变化或离职时及时调整角色/停用账号，并记录交接。</li></ol><div class="warning"><b>不要只看菜单：</b>菜单可见不等于 API 有权限；权限变更后应使用目标账号实际验证，并确认页面和服务端规则一致。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/operator/users" target="_blank" rel="noreferrer">打开用户和权限管理 ↗</a></div>
+    </details>
+  </section>
+
+  <section class="section" id="catalog">
+    <div class="section-head"><div><div class="eyebrow-dark">Module directory</div><h2>模块目录：每个页面服务于哪个任务</h2><p class="section-intro">页面路由不是文章颗粒度。动态详情页通常归入所属业务闭环，不重复写同一套说明。</p></div></div>
+    <div class="module-grid">
+      <article class="module-card" data-search="销售 下单 报价 订单 日销售中心 贷记申请 客户 商品 价格表"><h3>销售 <span class="badge">OPERATOR · SALES</span></h3><p>客户需求、订单、定价与异常。</p><ul><li>下单/报价：录入客户订单并检查价格</li><li>销售单：确认、修改、查询订单</li><li>日销售中心：日报、短少、打印中心、批次分析</li><li>客户 / 商品 / 价格表 / 计量单位：基础数据维护</li><li>销售贷记申请与贷记配送确认</li></ul></article>
+      <article class="module-card" data-search="配送 配送中心 司机 行程 波次 打印 出发"><h3>配送 <span class="badge">DISPATCH · OPERATOR</span></h3><p>订单分配、车辆、司机、打印和出发。</p><ul><li>配送调度中心：批次与司机分配</li><li>司机行程：手工建单、查看及维护</li><li>波次：备货、锁定、出发和状态跟踪</li><li>配送/拣货/送货/汇总单打印</li><li>司机退货与车辆检查交接</li></ul></article>
+      <article class="module-card" data-search="仓库 库存 收货 盘点 调整 调拨 报废 货位 批次"><h3>仓库与库存 <span class="badge">WAREHOUSE · OPERATOR</span></h3><p>库存准确、商品流转、采购收货与退货验收。</p><ul><li>库存总览、库存明细、库存调整</li><li>采购、供应商、采购单及到货接收</li><li>入库、出库、调拨、批次、货位</li><li>库存盘点、短少/差异、损耗/报废</li><li>退货实物核验与车辆检查</li></ul></article>
+      <article class="module-card" data-search="财务 发票 供应商账单 对账单 贷记 核销 司机现金 账本"><h3>财务 <span class="badge">FINANCE · OPERATOR</span></h3><p>应收、应付、付款、回单和会计凭证。</p><ul><li>发票、客户对账单、供应商账单</li><li>回单扫码、点收、分类、司机现金入账</li><li>贷记单及贷记申请审核</li><li>账本核对、应收应付账龄</li><li>司机×配送日收款核对</li></ul></article>
+      <article class="module-card" data-search="客户 餐馆 采购 商品选购 我的订单 门户 对账单"><h3>客户门户 <span class="badge">RESTAURANT</span></h3><p>登录采购、订单跟踪和账务自助服务。</p><ul><li>商品选购与购物车</li><li>提交订单与查看订单状态</li><li>客户对账单、贷记单和订单明细</li><li>账号、语言、密码及登录帮助</li></ul></article>
+      <article class="module-card" data-search="仓库作业 拣货 分货 拣货员 分货员"><h3>仓库作业 <span class="badge">PICKER · SORTER</span></h3><p>按波次拣货，再按客户分货交给配送。</p><ul><li>拣货任务、数量核对、短少记录</li><li>分货任务、客户分装和差异处理</li><li>作业完成与向下一岗位交接</li></ul></article>
+      <article class="module-card" data-search="司机 配送任务 行程 站点 签收 异常 退货"><h3>司机配送 <span class="badge">DRIVER</span></h3><p>在移动端逐站执行行程并留下交付证据。</p><ul><li>查看司机、车辆、时段和配送站点</li><li>核货、实收、签收和配送完成</li><li>差异、客户拒收、退货/换货和拍照</li><li>行程结束与交回纸单/实物</li></ul></article>
+      <article class="module-card" data-search="数据中心 老板 分析 销售分析 采购分析 毛利 利润 司机提成 备份"><h3>老板与报表 <span class="badge">BOSS</span></h3><p>经营分析、报表下钻、内控与数据保护。</p><ul><li>经营总览、销售分析、客户分析</li><li>采购分析、进销对比、采购运营</li><li>毛利、利润表、司机提成、物流</li><li>应收/应付账龄、内控审计、数据库备份</li></ul></article>
+      <article class="module-card" data-search="系统设置 用户 角色 权限 计量单位 轮播 公告"><h3>系统设置与协作 <span class="badge">多角色</span></h3><p>账号、基础配置和内部信息流。</p><ul><li>用户、角色、权限点与数据范围</li><li>计量单位与销售/采购单位关系</li><li>公告、消息提醒、轮播内容</li><li>打印与系统级配置</li></ul></article>
+    </div>
+  </section>
+
+  <section class="section" id="rules">
+    <div class="section-head"><div><div class="eyebrow-dark">Rules that prevent mistakes</div><h2>几个容易混淆的业务规则</h2></div></div>
+    <div class="two-col">
+      <div class="mini"><h4>回单核销 ≠ 退货处理</h4><p>回单核销确认送货单纸质凭证已回来；货物退货要走司机/销售登记、仓库实物验收、销售审核和财务处理。</p></div>
+      <div class="mini"><h4>司机交款 ≠ 司机报数</h4><p>现行流程由系统汇总逐单实收，按司机和配送日核对后由财务确认入账；旧的司机独立交账/日报流程已下线。</p></div>
+      <div class="mini"><h4>确认出发 ≠ 完成配送</h4><p>出发会推进配送行程并触发订单/库存节点；完成配送记录客户送达结果。两者是不同时间点。</p></div>
+      <div class="mini"><h4>草稿发票 ≠ 已过账凭证</h4><p>草稿可在允许范围内修正；过账后发生退货或金额调整时要走贷记流程，不能覆盖原始过账凭证。</p></div>
+      <div class="mini"><h4>打印锁定 ≠ 订单已配送</h4><p>打印锁定主要保护拣货内容和司机归属；需要变更时先解锁，按修改后的内容重新打印。</p></div>
+      <div class="mini"><h4>界面有按钮 ≠ 当前账号有权完成</h4><p>服务端仍会检查角色权限、业务状态、来源和前置条件。遇到拦截时按提示补齐前置步骤。</p></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p><strong>版本与维护说明</strong> · 本页按现有页面、权限入口、接口校验与工作流文档编写。主要核对依据：<code>app/[locale]/classic</code> 页面与布局、<code>app/api</code> 路由、<code>lib/accounting</code>、<code>docs/technical/BUSINESS-FLOW.md</code>、<code>docs/technical/WORKFLOW-ANALYSIS.md</code>、角色帮助中心和退货流程文档。</p>
+    <p>截图会显示采集日期；标为历史快照的图片只说明页面结构，不保证每个按钮文字仍一致。操作步骤以页面当前提示为准。正式维护时，每次功能发布要复核关联闭环、权限和截图。</p>
+    <p>版本：2026-12-11 · 文档格式：离线 HTML（同目录 assets 文件夹保存截图） · 来源：项目代码与项目内验证截图。此文档不包含生产账号密码。</p>
+  </footer>
+</main>
+</div>
+<script>
+const input=document.getElementById('search');
+input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();document.querySelectorAll('[data-search]').forEach(el=>{const hay=(el.dataset.search+' '+el.innerText).toLowerCase();el.classList.toggle('empty',!!q&&!hay.includes(q));});document.querySelectorAll('.section').forEach(s=>{const visible=[...s.querySelectorAll('[data-search]')].some(el=>!el.classList.contains('empty'));s.classList.toggle('empty',!!q&&!visible&&s.id!=='start');});});
+document.querySelectorAll('.nav a').forEach(a=>a.addEventListener('click',()=>{document.querySelectorAll('.nav a').forEach(n=>n.classList.remove('active'));a.classList.add('active')}));
+</script>
+</body>
+</html>
