@@ -51,7 +51,8 @@ export function ProductGrid({
           return (
             <div key={p.id} className="bg-white rounded-xl border p-4 flex flex-col justify-between hover:shadow-md transition-shadow">
               <div>
-                {p.images?.[0] && <div className="mb-3 flex h-36 items-center justify-center overflow-hidden rounded-lg bg-gray-50"><img src={p.images[0]} alt={p.name} loading="lazy" className="h-full w-full object-contain" /></div>}
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
                 {/* 缺货不再用卡片顶部的灰色角标提示，改为下方按钮置灰并写明「暂时缺货」（20261028 客户需求） */}
                 {(p.promoLabel || p.isNew) && (
                   <div className="flex flex-wrap gap-1 mb-1.5">
@@ -111,6 +112,23 @@ export function ProductGrid({
                     {isEn ? '[Prototype] Min order: 5 units' : '【原型演示】最小起订 5 件'}
                   </p>
                 )}
+                  </div>
+                  <div className="flex h-[120px] w-[120px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
+                    {p.images?.[0] ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.images[0]} alt={p.name} loading="lazy" className="h-full w-full object-contain" onError={(e) => { e.currentTarget.style.display = 'none' }} />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-gray-400" aria-label={isEn ? 'No product image' : '暂无商品图片'}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-8 w-8" stroke="currentColor" strokeWidth="1.5">
+                          <rect x="3" y="3" width="18" height="18" rx="2" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <path d="m21 15-5-5L5 21" />
+                        </svg>
+                        <span className="text-xs">{isEn ? 'No image' : '暂无图片'}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
                 <span className="flex items-baseline gap-1.5">
