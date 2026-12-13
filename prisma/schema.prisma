@@ -569,6 +569,7 @@ model Customer {
   supplierInfos       ProductSupplierInfo[]   @relation("PartnerSupplierInfos")
   pricelists          CustomerPricelist[]
   contacts            CustomerContact[]
+  receiptHandoffs     ReceiptHandoff[]
 
   @@index([isCustomer])
   @@index([isVendor])
@@ -1400,6 +1401,33 @@ model PaymentBatch {
   @@unique([customerId, transactionMonth])
 }
 
+/// Customer receipts collected by accounting C and handed to accounting A for
+/// paper-document verification before they are allocated to posted invoices.
+model ReceiptHandoff {
+  id               String         @id @default(cuid())
+  idempotencyKey   String?        @unique
+  customerId       String
+  customer         Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  paymentJournalId String
+  paymentJournal   PaymentJournal @relation(fields: [paymentJournalId], references: [id], onDelete: Restrict)
+  invoiceIds       String[]
+  amount           Decimal        @db.Decimal(12, 2)
+  method           String
+  paidAt           DateTime
+  note             String?
+  status           String         @default("PENDING")
+  createdById      String?
+  createdBy        String?
+  createdAt        DateTime       @default(now())
+  confirmedAt      DateTime?
+  confirmedById    String?
+  confirmedByName  String?
+  paymentIds       String[]       @default([])
+
+  @@index([status, paidAt])
+  @@index([customerId, paidAt])
+}
+
 /**
  * 司机收款确认（会计核销页「钱」板块）
  * ================================================================================
@@ -1818,6 +1846,7 @@ model PaymentJournal {
   payments       Payment[]
   paymentBatches PaymentBatch[]
   journalEntries JournalEntry[]
+  receiptHandoffs ReceiptHandoff[]
 
   @@index([active, sequence])
 }

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { DriverCashBoard } from '@/components/accounting/DriverCashBoard'
 import { WriteOffBoard } from '@/components/accounting/WriteOffBoard'
 import ReceiptManifestBoard from '@/components/accounting/ReceiptManifestBoard'
+import ReceiptHandoffBoard from '@/components/accounting/ReceiptHandoffBoard'
 
 const FLOW_STEPS = [
   { step: 1, icon: '📷', title: '扫描纸单与逐单点收', desc: '扫码登记客户/订单实收及现金、转账，查看应回与缺单' },
@@ -45,6 +46,8 @@ export default function AccountingPage() {
       </div>
 
       <ReceiptManifestBoard onReconciled={() => setWriteOffRefreshKey(key => key + 1)} />
+
+      <ReceiptHandoffBoard />
 
       <section className="overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-sm">
         <button type="button" aria-expanded={cashSectionOpen} className="w-full border-b border-emerald-200 bg-emerald-50 px-5 py-4 text-left hover:bg-emerald-100/70" onClick={() => setCashSectionOpen(open => !open)}>

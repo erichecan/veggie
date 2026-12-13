@@ -167,6 +167,9 @@ export const ROLE_API_SCOPE: Record<string, readonly ApiScope[]> = {
    */
   FINANCE: [
     { pattern: '/api/accounting/receipt-manifests', methods: ['GET', 'POST'] },
+    { pattern: '/api/accounting/receipt-handoffs', methods: ['GET', 'POST'] },
+    { pattern: '/api/accounting/receipt-handoffs/*', methods: ['DELETE'] },
+    { pattern: '/api/accounting/receipt-handoffs/*/confirm', methods: ['POST'] },
     ...COMMON,
     { pattern: '/api/invoices/**' },
     { pattern: '/api/credit-note-requests/**' },

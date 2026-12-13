@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useLocale } from 'next-intl'
+import { routing } from '@/i18n/routing'
 import { apiGet, apiPost } from '@/lib/api'
 import { useAbility, hasPermission } from '@/lib/permissions'
 
@@ -13,7 +15,7 @@ interface Entry {
   scannedAt?: string | null
   accountingClass?: 'NEEDS_ADJUSTMENT' | 'PAID' | 'UNPAID' | null
   collectedAmount?: number | null
-  collectionMethod?: 'cash' | 'transfer' | 'none' | null
+  collectionMethod?: 'cash' | 'transfer' | 'cheque' | 'pos_card' | 'none' | null
   classifiedAt?: string | null
   classifiedBy?: string | null
   paperIssue: string | null
@@ -22,6 +24,7 @@ interface Entry {
   held: boolean
   reconciled: boolean
   unreported: boolean
+  invoice?: { id: string; name: string; status: 'DRAFT' | 'POSTED' | 'PAID' } | null
 }
 interface Manifest {
   tripId: string
@@ -58,6 +61,8 @@ const ACCOUNTING_CLASSES = [
 ]
 
 export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }: { salesOnly?: boolean; onReconciled?: () => void }) {
+  const locale = useLocale()
+  const prefix = locale === routing.defaultLocale ? '' : `/${locale}`
   const ability = useAbility()
   const canScan = !salesOnly && hasPermission(ability, 'finance.write_off.confirm')
   const canReview = hasPermission(ability, 'dispatch.goods_return.review')
@@ -231,14 +236,14 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
                   <span className="text-xs text-gray-600">应收 €{Number(entry.expectedAmount).toFixed(2)}</span>
                   <input aria-label={`${entry.orderCode ?? entry.orderId} 实收金额`} type="number" min="0" step="0.01" placeholder="实收 €" className="rounded border p-1" value={collectionDrafts[entry.orderId]?.collectedAmount ?? ''} disabled={busy} onChange={event => setCollectionDrafts(current => ({ ...current, [entry.orderId]: { ...(current[entry.orderId] ?? { collectedAmount: '', collectionMethod: 'none' }), collectedAmount: event.target.value } }))} />
                   <select aria-label={`${entry.orderCode ?? entry.orderId} 收款方式`} className="rounded border p-1" value={collectionDrafts[entry.orderId]?.collectionMethod ?? 'none'} disabled={busy} onChange={event => setCollectionDrafts(current => ({ ...current, [entry.orderId]: { ...(current[entry.orderId] ?? { collectedAmount: '', collectionMethod: 'none' }), collectionMethod: event.target.value } }))}>
-                    <option value="none">无收款</option><option value="cash">现金</option><option value="transfer">转账</option>
+                    <option value="none">无收款</option><option value="cash">现金</option><option value="cheque">支票</option><option value="pos_card">刷卡</option><option value="transfer">转账</option>
                   </select>
                   <button type="button" className={BUTTON} disabled={busy || collectionDrafts[entry.orderId]?.collectedAmount === ''} onClick={() => {
                     const draft = collectionDrafts[entry.orderId]
                     if (!draft) return
                     void run(() => apiPost('/api/accounting/receipt-manifests', { action: 'record_collection', tripId, orderId: entry.orderId, collectedAmount: Number(draft.collectedAmount), collectionMethod: draft.collectionMethod }), '逐单点收已保存')
                   }}>保存点收</button>
-                  {entry.collectedAmount != null && <span className="text-xs text-sky-900 sm:col-span-4">已登记实收 €{Number(entry.collectedAmount).toFixed(2)} · {entry.collectionMethod === 'cash' ? '现金' : entry.collectionMethod === 'transfer' ? '转账' : '无收款'} · 差额 {(Number(entry.collectedAmount) - Number(entry.expectedAmount) >= 0 ? '+' : '')}€{(Number(entry.collectedAmount) - Number(entry.expectedAmount)).toFixed(2)}</span>}
+                  {entry.collectedAmount != null && <span className="text-xs text-sky-900 sm:col-span-4">已登记实收 €{Number(entry.collectedAmount).toFixed(2)} · {{ cash: '现金', cheque: '支票', pos_card: '刷卡', transfer: '转账', none: '无收款' }[entry.collectionMethod ?? 'none']} · 差额 {(Number(entry.collectedAmount) - Number(entry.expectedAmount) >= 0 ? '+' : '')}€{(Number(entry.collectedAmount) - Number(entry.expectedAmount)).toFixed(2)}</span>}
                 </div>}
                 {entry.held && <div className="text-amber-700">待人工确认 · 电话催办</div>}
                 {canScan && entry.lane === 'missing' && <button className={BUTTON} disabled={busy} onClick={() => {
@@ -286,7 +291,13 @@ export default function ReceiptManifestBoard({ salesOnly = false, onReconciled }
               {entries.length === 0 ? <p className="mt-3 text-xs text-gray-500">暂无订单</p> : <div className="mt-2 space-y-2">
                 {entries.map(entry => <div key={entry.orderId} className="rounded border border-white bg-white p-2 text-sm shadow-sm">
                   <div className="font-medium">{entry.orderCode ?? entry.orderId} · {entry.customerName}</div>
-                  <div className="mt-1 text-xs text-gray-600">应收 €{Number(entry.expectedAmount).toFixed(2)} · 实收 {entry.collectedAmount == null ? '未登记' : `€${Number(entry.collectedAmount).toFixed(2)}`} · {entry.collectionMethod === 'cash' ? '现金' : entry.collectionMethod === 'transfer' ? '转账' : '无收款'}</div>
+                  <div className="mt-1 text-xs text-gray-600">应收 €{Number(entry.expectedAmount).toFixed(2)} · 实收 {entry.collectedAmount == null ? '未登记' : `€${Number(entry.collectedAmount).toFixed(2)}`} · {{ cash: '现金', cheque: '支票', pos_card: '刷卡', transfer: '转账', none: '无收款' }[entry.collectionMethod ?? 'none']}</div>
+                  <div className="mt-1 flex items-center gap-2 text-xs">
+                    <span>发票：{entry.invoice ? entry.invoice.status === 'DRAFT' ? `草稿 ${entry.invoice.name}（待会计 B 核对并过账）` : `${entry.invoice.name} · ${entry.invoice.status === 'PAID' ? '已结清' : '已过账'}` : '未开具'}</span>
+                    {entry.invoice && <a className="text-blue-700 underline" href={`${prefix}/classic/finance/invoices/${entry.invoice.id}`}>打开发票</a>}
+                    {!entry.invoice && entry.accountingClass !== 'NEEDS_ADJUSTMENT' && <a className="text-blue-700 underline" href={`${prefix}/classic/finance/invoices`}>前往开票</a>}
+                    {entry.accountingClass === 'NEEDS_ADJUSTMENT' && <span className="text-amber-700">销售处理完成后再开票</span>}
+                  </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <select aria-label={`${entry.orderCode ?? entry.orderId} 会计分类`} className="min-w-0 flex-1 rounded border px-2 py-1 text-xs" value={classDrafts[entry.orderId] ?? entry.accountingClass ?? ''} disabled={busy} onChange={event => setClassDrafts(current => ({ ...current, [entry.orderId]: event.target.value }))}>
                       <option value="">选择分类…</option><option value="NEEDS_ADJUSTMENT">需调整</option><option value="PAID">无改动 · 已付款</option><option value="UNPAID">无改动 · 未付款</option>

@@ -44,7 +44,7 @@ export async function GET(req: Request) {
     const [orders, returns, invoices, warehouseDiscoveries] = await Promise.all([
       prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, returnStatus: true, paymentTerm: true, restaurantId: true } }),
       prisma.orderReturn.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true, status: true, sourceTripId: true, registeredById: true } }),
-      prisma.invoice.findMany({ where: { saleOrderIds: { hasSome: orderIds }, status: { in: ['POSTED', 'PAID'] } }, select: { saleOrderIds: true } }),
+      prisma.invoice.findMany({ where: { saleOrderIds: { hasSome: orderIds }, status: { in: ['DRAFT', 'POSTED', 'PAID'] } }, select: { id: true, name: true, status: true, saleOrderIds: true }, orderBy: { createdAt: 'asc' } }),
       prisma.returnIntake.groupBy({ by: ['sourceTripId'], where: { sourceType: 'WAREHOUSE', sourceTripId: { in: manifests.map(manifest => manifest.tripId) }, status: { not: 'REJECTED' } }, _count: { _all: true } }),
     ])
     const customers = await prisma.customer.findMany({ where: { id: { in: [...new Set(orders.map(order => order.restaurantId))] } }, select: { id: true, paymentTerm: true } })
@@ -52,7 +52,8 @@ export async function GET(req: Request) {
     const byOrder = new Map(orders.map(order => [order.id, order.returnStatus]))
     const orderById = new Map(orders.map(order => [order.id, order]))
     const termByCustomer = new Map(customers.map(customer => [customer.id, customer.paymentTerm]))
-    const invoiced = new Set(invoices.flatMap(invoice => invoice.saleOrderIds))
+    const invoiceByOrder = new Map<string, typeof invoices[number]>()
+    for (const invoice of invoices) for (const orderId of invoice.saleOrderIds) if (!invoiceByOrder.has(orderId) || invoice.status !== 'DRAFT') invoiceByOrder.set(orderId, invoice)
     const hasReturn = new Set(returns.map(ret => ret.orderId))
     const pending = new Set(reviews.map(ret => ret.orderId))
     const unresolvedPhotos = new Set(claims.flatMap(claim => claim.candidateOrderIds))
@@ -63,8 +64,10 @@ export async function GET(req: Request) {
         const problem = hasReturn.has(entry.orderId) || unresolvedPhotos.has(entry.orderId) || Boolean(entry.paperIssue) || byOrder.get(entry.orderId) === 'ISSUE'
         const held = pending.has(entry.orderId) || unresolvedPhotos.has(entry.orderId) || paperPending || byOrder.get(entry.orderId) === 'ISSUE'
         const order = orderById.get(entry.orderId)
-        return { ...entry, paymentTerm: order?.paymentTerm ?? termByCustomer.get(order?.restaurantId ?? ''), held, reconciled: byOrder.get(entry.orderId) === 'RETURNED',
-          lane: !entry.scannedAt ? (manifest.scanClosedAt ? 'missing' : 'expected') : problem ? invoiced.has(entry.orderId) ? 'red' : 'yellow' : 'green',
+        const invoice = invoiceByOrder.get(entry.orderId)
+        return { ...entry, invoice: invoice ? { id: invoice.id, name: invoice.name, status: invoice.status } : null,
+          paymentTerm: order?.paymentTerm ?? termByCustomer.get(order?.restaurantId ?? ''), held, reconciled: byOrder.get(entry.orderId) === 'RETURNED',
+          lane: !entry.scannedAt ? (manifest.scanClosedAt ? 'missing' : 'expected') : problem ? invoice?.status === 'POSTED' || invoice?.status === 'PAID' ? 'red' : 'yellow' : 'green',
           unreported: entry.unreportedDetectedAt != null,
         }
       }),
@@ -86,7 +89,7 @@ export async function POST(req: Request) {
         const collectedAmount = Number(body.collectedAmount)
         const collectionMethod = String(body.collectionMethod ?? '')
         if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount >= 1e12) returnError('实收金额无效', 400)
-        if (!['cash', 'transfer', 'none'].includes(collectionMethod) || (collectedAmount > 0 && collectionMethod === 'none')) returnError('有实收金额时请选择现金或转账', 400)
+        if (!['cash', 'transfer', 'cheque', 'pos_card', 'none'].includes(collectionMethod) || (collectedAmount > 0 && collectionMethod === 'none')) returnError('有实收金额时请选择现金、支票、刷卡或转账', 400)
         const manifestInfo = await prisma.receiptManifest.findUnique({ where: { tripId }, select: { businessDate: true, driverName: true } })
         if (!manifestInfo) returnError('司机交接清单不存在', 404)
         if (manifestInfo.driverName && await prisma.driverCashConfirmation.findUnique({
@@ -115,6 +118,7 @@ export async function POST(req: Request) {
         if (!entry?.scannedAt) returnError('此订单尚未扫描纸质回单，请先完成第一步扫码', 409)
         if (entry.collectedAmount == null || !entry.collectionMethod) returnError('请先在第一步登记此订单的实收金额和收款方式', 409)
         if (accountingClass === 'UNPAID' && (Number(entry.collectedAmount) !== 0 || entry.collectionMethod !== 'none')) returnError('未付款单应在第一步登记实收 0、收款方式「无」', 409)
+        if (accountingClass === 'PAID' && (Number(entry.collectedAmount) <= 0 || entry.collectionMethod === 'none')) returnError('已付款单必须登记大于 0 的实际收款及收款方式', 409)
         const manifestInfo = await prisma.receiptManifest.findUnique({ where: { tripId }, select: { businessDate: true, driverName: true } })
         if (!manifestInfo) returnError('司机交接清单不存在', 404)
         if (manifestInfo.driverName && await prisma.driverCashConfirmation.findUnique({

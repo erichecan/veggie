@@ -43,7 +43,7 @@ export interface StopCollection {
   /** 该站关联的订单 */
   orderIds: string[]
   /** Actual collection method from the driver's stop report. */
-  method?: 'cash' | 'transfer'
+  method?: 'cash' | 'transfer' | 'cheque' | 'pos_card'
 }
 
 export interface PaymentPlanItem {
@@ -52,7 +52,7 @@ export interface PaymentPlanItem {
   customerId: string
   amount: number
   restaurantName: string
-  method: 'cash' | 'transfer'
+  method: 'cash' | 'transfer' | 'cheque' | 'pos_card'
   /**
    * true = 这笔核销的**不是当日订单**，而是该客户的历史欠款（台账 C9）。
    * 需求原文：「若金额超出当日订单额，需能标记出超出部分是回收的历史欠款并冲抵」。
@@ -69,7 +69,7 @@ export interface AllocationResult {
   unallocated: Array<{
     restaurantId: string
     orderIds: string[]
-    method: 'cash' | 'transfer'
+    method: 'cash' | 'transfer' | 'cheque' | 'pos_card'
     restaurantName: string
     amount: number
     reason: string
@@ -292,7 +292,7 @@ export async function postCollections(
       restaurantName: r.restaurantName ?? '(未知站点)',
       amount: Number(r.amount ?? r.payment),
       orderIds: r.orderIds ?? [],
-      method: r.method === 'transfer' ? 'transfer' : 'cash',
+      method: ['transfer', 'cheque', 'pos_card'].includes(String(r.method)) ? r.method as 'transfer' | 'cheque' | 'pos_card' : 'cash',
     }))
 
   if (stops.length === 0) {

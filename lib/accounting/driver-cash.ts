@@ -39,7 +39,7 @@ export interface DriverCashCollection {
   restaurantId: string
   restaurantName: string
   amount: number
-  method: 'cash' | 'transfer'
+  method: 'cash' | 'transfer' | 'cheque' | 'pos_card'
   orderIds: string[]
 }
 
@@ -114,10 +114,10 @@ export async function getDriverCashPostingData(driverName: string, businessDate:
     const order = byId.get(entry.orderId)!
     const amount = round2(Number(entry.collectedAmount))
     if (amount < 0) continue
-    if (amount > 0 && entry.collectionMethod !== 'cash' && entry.collectionMethod !== 'transfer') continue
+    if (amount > 0 && !['cash', 'transfer', 'cheque', 'pos_card'].includes(entry.collectionMethod)) continue
     covered.add(entry.orderId)
     if (amount <= 0) continue
-    const method = entry.collectionMethod as 'cash' | 'transfer'
+    const method = entry.collectionMethod as DriverCashCollection['method']
     // Keep the settlement payload at order granularity. Aggregating by customer
     // here would let the allocator spread one paper amount over that customer's
     // other invoices, losing the receipt-to-order audit trail.
@@ -135,7 +135,7 @@ export async function getDriverCashPostingData(driverName: string, businessDate:
   }
 
   const cashTotal = round2([...collectionsByKey.values()].filter(c => c.method === 'cash').reduce((sum, c) => sum + c.amount, 0))
-  const transferTotal = round2([...collectionsByKey.values()].filter(c => c.method === 'transfer').reduce((sum, c) => sum + c.amount, 0))
+  const transferTotal = round2([...collectionsByKey.values()].filter(c => c.method !== 'cash').reduce((sum, c) => sum + c.amount, 0))
   const expectedTotal = round2(mine.reduce((sum, order) => sum + deliveredOrderTotal(order.lines ?? []), 0))
   return {
     orderIds,

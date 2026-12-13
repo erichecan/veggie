@@ -23,6 +23,7 @@ import { SearchableDropdown } from '@/components/shared/searchable-dropdown'
 import { useRefetchOnFocus } from '@/lib/hooks/use-refetch-on-focus'
 import { formatDateOnly } from '@/lib/format-date'
 import { allocateBatchPayment } from '@/lib/finance/batch-payment-allocation'
+import MyReceiptHandoffs from '@/components/accounting/MyReceiptHandoffs'
 
 const STATUS_LABEL_ZH: Record<Invoice['status'], string> = {
   draft: '草稿',
@@ -500,8 +501,8 @@ export default function ClassicInvoicesPage() {
       : `收款日期不属于当前财年（${new Date().getFullYear()}），可能录入有误。仍要使用 ${batchPayDate} 吗？`)) return
     setBatchBusy(true)
     try {
-      await apiPost('/api/payments/batch', { invoiceIds: orderedSelectedInvoices.map(inv => inv.id), amount: Number(batchPayAmount), idempotencyKey: batchPayIdempotencyKey, paymentJournalCode: batchPayJournal, paidAt: `${batchPayDate}T00:00:00.000Z`, note: batchPayNote || undefined })
-      toast.success(isEn ? `Receipt of €${Number(batchPayAmount).toFixed(2)} recorded` : `已登记实收 €${Number(batchPayAmount).toFixed(2)}`)
+      await apiPost('/api/accounting/receipt-handoffs', { invoiceIds: orderedSelectedInvoices.map(inv => inv.id), amount: Number(batchPayAmount), idempotencyKey: batchPayIdempotencyKey, paymentJournalCode: batchPayJournal, paidAt: `${batchPayDate}T00:00:00.000Z`, note: batchPayNote || undefined })
+      toast.success(isEn ? `Receipt of €${Number(batchPayAmount).toFixed(2)} handed to accounting A for paper verification` : `已登记实收 €${Number(batchPayAmount).toFixed(2)}，已交会计 A 核对纸单后销账`)
       setBatchPayOpen(false); setBatchPayNote(''); setBatchPayAmount(''); setBatchPayIdempotencyKey(''); setSelectedInvoiceIds(new Set())
       await load()
     } catch (error) { toast.error(error instanceof Error ? error.message : (isEn ? 'Combined payment failed' : '合并收款失败')) }
@@ -514,6 +515,7 @@ export default function ClassicInvoicesPage() {
 
   return (
     <div>
+      <MyReceiptHandoffs />
       <OdooControlPanel
         breadcrumb={isEn ? ['Finance', 'Invoices'] : ['财务', '发票']}
         permanentActions={[
@@ -747,7 +749,7 @@ export default function ClassicInvoicesPage() {
               {batchPayJournals.map(j => <option key={j.code} value={j.code}>{j.name}</option>)}
             </select>
             <input value={batchPayNote} onChange={e => setBatchPayNote(e.target.value)} placeholder={isEn ? 'Receipt reference / note (optional)' : '收款参考号 / 备注（可选）'} className="w-full border rounded px-3 py-2 text-sm" />
-            <p className="text-xs text-gray-500">{isEn ? 'Records one monthly receipt transaction. The oldest selected invoice is paid first; any excess becomes customer prepayment.' : '每月登记一笔收款交易，先抵扣所选发票中日期最早的欠款；超出部分自动转为客户预存款。'}</p>
+            <p className="text-xs text-gray-500">{isEn ? 'Records the received amount and hands the selected invoice/order slips to accounting A. A verifies the papers before the receipt is allocated; any excess becomes customer prepayment.' : '登记本次实收，并把所选发票和销售单据交给会计 A；A 核对纸单后才分配收款，超出欠款的部分转为客户预收款。'}</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setBatchPayOpen(false)} disabled={batchBusy}>{isEn ? 'Cancel' : '取消'}</Button>

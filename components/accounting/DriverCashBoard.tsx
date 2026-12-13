@@ -58,7 +58,7 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
       await apiPost('/api/accounting/driver-cash/confirm', { driverName: g.driverName, businessDate: g.businessDate })
       setArmedKey(null)
       const refreshed = await load()
-      setSuccess(`${dmy(g.businessDate)} ${g.driverName} 的司机交款已由服务器确认并入账（现金 €${g.cashTotal.toFixed(2)}，转账 €${g.transferTotal.toFixed(2)}）${refreshed ? '；页面状态已刷新。' : '；列表刷新失败，请重试查看最新状态。'}`)
+      setSuccess(`${dmy(g.businessDate)} ${g.driverName} 的司机交款已由服务器确认并入账（现金 €${g.cashTotal.toFixed(2)}，非现金 €${g.transferTotal.toFixed(2)}）${refreshed ? '；页面状态已刷新。' : '；列表刷新失败，请重试查看最新状态。'}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : '确认失败')
     } finally {
@@ -78,10 +78,10 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
     <div className="bg-white rounded border border-gray-200 shadow-sm overflow-hidden">
       <div className="px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center flex-wrap gap-x-3 gap-y-1">
         <span className="font-semibold text-gray-700 text-sm">💰 按第一步的逐单点收记录入账</span>
-        <span className="text-xs text-gray-500">此处展示司机 × 配送日汇总；确认后按客户/订单分配到发票，无需重复点数或登记收款方式</span>
+        <span className="text-xs text-gray-500">此处展示司机 × 配送日汇总；按客户/订单记录的现金、支票、刷卡和转账会分别记入对应账簿，再分配到发票</span>
         {s && s.pendingGroups > 0 && (
           <span className="ml-auto text-xs font-medium text-red-600" data-testid="cash-pending-summary">
-            待确认 {s.pendingGroups} 笔 · 现金 €{s.pendingCash.toFixed(2)} · 转账 €{s.pendingTransfer.toFixed(2)}{s.oldestDays > 0 ? ` · 最早 ${s.oldestDays} 天前` : ''}
+            待确认 {s.pendingGroups} 笔 · 现金 €{s.pendingCash.toFixed(2)} · 非现金 €{s.pendingTransfer.toFixed(2)}{s.oldestDays > 0 ? ` · 最早 ${s.oldestDays} 天前` : ''}
           </span>
         )}
       </div>
@@ -125,7 +125,7 @@ export function DriverCashBoard({ onBusinessDate }: { onBusinessDate?: (date: st
                       <span className="font-mono font-medium">€{d.cashTotal.toFixed(2)}</span>
                     </span>
                     <span className="flex items-center gap-1 text-sm text-gray-700">
-                      <span className="text-xs text-gray-400">转账</span>
+                      <span className="text-xs text-gray-400">非现金</span>
                       <span className="font-mono font-medium">€{d.transferTotal.toFixed(2)}</span>
                     </span>
                     <span className="flex items-center gap-1 text-sm text-gray-700">
