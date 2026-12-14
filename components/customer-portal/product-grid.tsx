@@ -31,7 +31,7 @@ export function ProductGrid({
   return (
     <>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {products.map((p, idx) => {
+        {products.map((p) => {
           const saleUoms = p.saleUoms ?? null
           const activeUnit = saleUoms
             ? saleUoms.find((u) => u.uomId === selectedUom[p.id]) ?? saleUoms.find((u) => u.isDefault) ?? saleUoms[0]
@@ -46,8 +46,6 @@ export function ProductGrid({
           const quantityDraft = quantityInputs[quantityKey] ?? '1'
           const selectedQuantity = Number(quantityDraft)
           const displayQuantity = quantityInputs[quantityKey] ?? String(inCart?.quantity ?? 1)
-          // 原型演示：起订量提示——真实规则(哪些商品有起订量、门槛多少)还没定，只在第一页第一张卡片上演示样式
-          const showMoqDemo = idx === 0 && page === 1 && !activeSearch
           return (
             <div key={p.id} className="bg-white rounded-xl border p-4 flex flex-col justify-between hover:shadow-md transition-shadow">
               <div>
@@ -107,11 +105,6 @@ export function ProductGrid({
                     </span>
                   </div>
                 ) : null}
-                {showMoqDemo && (
-                  <p className="text-xs text-amber-600 mt-1 border border-dashed border-amber-300 bg-amber-50 rounded px-2 py-0.5 inline-block">
-                    {isEn ? '[Prototype] Min order: 5 units' : '【原型演示】最小起订 5 件'}
-                  </p>
-                )}
                   </div>
                   <div className="flex h-[120px] w-[120px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
                     {p.images?.[0] ? (
