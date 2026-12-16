@@ -189,6 +189,7 @@ export const API_ROUTE_RULES: readonly RouteRule[] = [
   { pattern: '/api/accounting/driver-cash', methods: R, permission: 'finance.settlement.read' },
   { pattern: '/api/accounting/driver-cash/confirm', methods: ['POST'], permission: 'finance.settlement.confirm' },
   { pattern: '/api/accounting/receipt-manifests', methods: ['GET', 'POST'], permission: ['finance.write_off.confirm', 'dispatch.goods_return.review'] },
+  { pattern: '/api/accounting/unpaid-documents', methods: R, permission: ['finance.write_off.confirm', 'finance.payment.read'], note: '财务全局跨批次未付款单据与未结发票汇总' },
   { pattern: '/api/accounting/receipt-handoffs', methods: ['GET'], permission: ['finance.write_off.confirm', 'finance.payment.read'] },
   { pattern: '/api/accounting/receipt-handoffs', methods: ['POST'], permission: 'finance.payment.create' },
   { pattern: '/api/accounting/receipt-handoffs/*', methods: ['DELETE'], permission: 'finance.payment.create' },

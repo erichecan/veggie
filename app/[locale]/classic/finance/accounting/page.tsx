@@ -4,6 +4,7 @@ import { DriverCashBoard } from '@/components/accounting/DriverCashBoard'
 import { WriteOffBoard } from '@/components/accounting/WriteOffBoard'
 import ReceiptManifestBoard from '@/components/accounting/ReceiptManifestBoard'
 import ReceiptHandoffBoard from '@/components/accounting/ReceiptHandoffBoard'
+import UnpaidDocumentsBoard from '@/components/accounting/UnpaidDocumentsBoard'
 
 const FLOW_STEPS = [
   { step: 1, icon: '📷', title: '扫描纸单与逐单点收', desc: '扫码登记客户/订单实收及现金、转账，查看应回与缺单' },
@@ -45,7 +46,11 @@ export default function AccountingPage() {
         )}
       </div>
 
+      <a href="#global-unpaid-documents" className="inline-flex rounded border border-violet-300 bg-violet-50 px-3 py-2 text-sm font-medium text-violet-900">查看跨批次未付款跟进清单 ↓</a>
+
       <ReceiptManifestBoard onReconciled={() => setWriteOffRefreshKey(key => key + 1)} />
+
+      <UnpaidDocumentsBoard />
 
       <ReceiptHandoffBoard />
 

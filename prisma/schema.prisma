@@ -2633,4 +2633,5 @@ model ReceiptManifestEntry {
 
   @@id([tripId, orderId])
   @@index([orderId])
+  @@index([accountingClass, scannedAt])
 }
