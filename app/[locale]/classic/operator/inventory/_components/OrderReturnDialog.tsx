@@ -41,7 +41,8 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
   const [note, setNote] = useState('')
   const [disposition, setDisposition] = useState<'SELLABLE' | 'SCRAP'>(item.disposition ?? 'SELLABLE')
   const [scrapReason, setScrapReason] = useState<'CUSTOMER_RETURN_EXPIRED' | 'CUSTOMER_RETURN_DAMAGED' | 'OTHER'>('CUSTOMER_RETURN_DAMAGED')
-  const [outcome, setOutcome] = useState(item.reviewOutcome ?? (item.disposition === 'SCRAP' ? 'ALL_SCRAP' : 'ALL_SELLABLE'))
+  const misPickWithNoDelivery = Boolean(item.actualReturnedProductId && item.actualReturnedProductId !== item.productId && Number(item.orderLine?.deliveredQty ?? 0) === 0)
+  const [outcome, setOutcome] = useState(item.reviewOutcome ?? (misPickWithNoDelivery ? 'WRONG_ITEM_ONLY' : item.disposition === 'SCRAP' ? 'ALL_SCRAP' : 'ALL_SELLABLE'))
   const [scrapQuantity, setScrapQuantity] = useState(String(item.scrapQuantity ?? ''))
   const [creditAmount, setCreditAmount] = useState('')
   const [approvedQuantity, setApprovedQuantity] = useState(String(item.approvedQuantity ?? item.warehouseAcceptedQuantity ?? item.quantity))
@@ -96,11 +97,11 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
     const decision = action === 'approve' && ['REJECTED', 'DUPLICATE'].includes(outcome) ? 'reject' : action
     setSaving(true)
     try {
-      const result = await apiPut<{ creditNoteRequests?: Array<{ name: string }> }>(`/api/order-returns/${item.id}/review`, {
+      const result = await apiPut<{ creditNoteRequests?: Array<{ name: string }>; finalized?: { inventoryOnly?: boolean } }>(`/api/order-returns/${item.id}/review`, {
         action: decision, reviewOutcome: decision === 'reject' ? (outcome === 'DUPLICATE' ? 'DUPLICATE' : 'REJECTED') : outcome,
         scrapQuantity: scrapQuantity === '' ? undefined : Number(scrapQuantity),
         creditAmountExTax: creditAmount === '' ? undefined : Number(creditAmount),
-        approvedQuantity: Number(approvedQuantity),
+        approvedQuantity: outcome === 'WRONG_ITEM_ONLY' ? 0 : Number(approvedQuantity),
         disposition: action === 'approve' ? disposition : undefined,
         scrapReason: decision === 'approve' && (disposition === 'SCRAP' || outcome === 'ALL_SCRAP' || outcome === 'PARTIAL_SCRAP') ? scrapReason : undefined,
         exchangeOrderId: action === 'approve' && item.actionType === 'exchange' ? exchangeOrderId.trim() : undefined,
@@ -109,7 +110,9 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
       toast.success(outcome === 'INSPECTION' && decision === 'approve' ? (isEn ? 'Inspection pending' : '已标记待质检') : decision === 'approve'
         ? (result.creditNoteRequests?.length
           ? (isEn ? `Approved · sent to Finance ${result.creditNoteRequests.map(cn => cn.name).join(', ')}` : `已批准退货，申请 ${result.creditNoteRequests.map(cn => cn.name).join(', ')} 已提交会计审核`)
-          : (isEn ? 'Return approved · invoice uses net quantity; receipt differences go to customer balance' : '退货已批准；发票按净数量开具，收款差额记入客户余额'))
+          : result.finalized?.inventoryOnly
+            ? (isEn ? 'Wrong item return closed · inventory updated; original order unchanged' : '错送商品退回已结案，库存已处理，原订单金额不变')
+            : (isEn ? 'Return approved · invoice uses net quantity; receipt differences go to customer balance' : '退货已批准；发票按净数量开具，收款差额记入客户余额'))
         : (isEn ? 'Return rejected' : '已拒绝'))
       onSaved()
       onClose()
@@ -238,6 +241,7 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
           <label className="block text-sm">{isEn ? 'Review outcome' : '审核结论'}
             <select className="mt-1 w-full rounded border p-2" value={outcome} onChange={event => setOutcome(event.target.value)}>
               {REVIEW_OUTCOMES.map(([value, zh, en]) => <option value={value} key={value}>{isEn ? en : zh}</option>)}
+              {item.actualReturnedProductId && item.actualReturnedProductId !== item.productId && <option value="WRONG_ITEM_ONLY">{isEn ? 'Wrong item returned' : '错送商品退回'}</option>}
             </select>
           </label>
           {outcome === 'PARTIAL_SCRAP' && <label className="block text-sm">{isEn ? 'Scrap quantity in the received unit' : '报废数量（按实收单位）'}
@@ -252,7 +256,7 @@ export function OrderReturnDialog({ item, onClose, onSaved, readOnly }: OrderRet
               <option value="SCRAP">{isEn ? 'Scrap' : '报废'}</option>
             </select>
           </label>
-          <label className="block text-sm">{isEn ? 'Return quantity approved (less than received = partial approval)' : '批准退货数量（小于实收即部分批准）'}<input type="number" min="0.001" max={Number(item.warehouseAcceptedQuantity ?? item.quantity)} step="0.001" value={approvedQuantity} onChange={e => setApprovedQuantity(e.target.value)} className="mt-1 w-full rounded border px-2 py-2" /></label>
+          {outcome === 'WRONG_ITEM_ONLY' ? <p className="rounded bg-blue-50 p-2 text-xs text-blue-800">{isEn ? 'The ordered item is restored to stock. A sellable mis-picked item needs no stock entry; an unsellable item is recorded as scrap. No order credit is created.' : '回补订单商品库存；错拣商品可售时不重复入库，不可售时记报损；原订单金额不调整。'}</p> : <label className="block text-sm">{isEn ? 'Return quantity approved (less than received = partial approval)' : '批准退货数量（小于实收即部分批准）'}<input type="number" min="0.001" max={Number(item.warehouseAcceptedQuantity ?? item.quantity)} step="0.001" value={approvedQuantity} onChange={e => setApprovedQuantity(e.target.value)} className="mt-1 w-full rounded border px-2 py-2" /></label>}
           <textarea aria-label={isEn ? 'Sales review note' : '销售审核备注'} value={note} onChange={e => setNote(e.target.value)} placeholder={isEn ? 'Reason required for partial approval or rejection' : '部分批准或拒绝时必须填写原因'} className="w-full rounded border p-2" />
           {item.actionType === 'exchange' && <input aria-label={isEn ? 'Replacement order' : '补送订单号'} value={exchangeOrderId} onChange={e => setExchangeOrderId(e.target.value)} className="w-full rounded border p-2" />}
           <p className="text-xs text-amber-700">{isEn ? 'Approved returned quantity is deducted before invoicing. Returns against posted invoices go to Finance for credit note review.' : '批准的退货数量会在开票前扣除；已过账发票的退货仍交会计审核贷记。'}</p>

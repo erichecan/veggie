@@ -34,6 +34,49 @@ export async function receiveReturnIntoQuarantine(tx: Tx, id: string, actor: Act
   return receiveQuarantine(tx, ret, actor)
 }
 
+/**
+ * Mis-pick return correction: the ordered SKU was deducted at dispatch even
+ * though it never left the warehouse; restore that SKU. The wrong SKU was
+ * never deducted, so a sellable return needs no receipt move. If it is scrap,
+ * consume it from stock to record the loss.
+ */
+export async function correctMisPickReturnInventory(tx: Tx, ret: ReturnWithOrder, actor: Actor) {
+  const actualProductId = ret.actualReturnedProductId
+  if (!actualProductId || actualProductId === ret.productId) return
+  const existing = await tx.stockMove.findFirst({
+    where: { sourceId: ret.id, sourceType: { in: ['ORDER_RETURN', 'ORDER_RETURN_SCRAP'] } },
+    select: { id: true },
+  })
+  if (existing) return
+  if (!ret.orderLine || !(toNum(ret.quantity) > 0)) returnError('错拣退货缺少原订单商品或有效数量')
+  const originalQty = await toStockQty(tx, ret.productId, toNum(ret.quantity), ret.orderLine.uomId)
+  if (!(originalQty > 0)) returnError('原订单商品换算后没有有效库存数量')
+  await postStockMove(tx, {
+    productId: ret.productId, productName: ret.productName, qty: originalQty,
+    uomQty: toNum(ret.quantity), uomId: ret.orderLine.uomId,
+    from: LOC.CUSTOMERS, to: LOC.STOCK, type: 'RETURN', lot: { mode: 'fefo' },
+    sourceType: 'ORDER_RETURN', sourceId: ret.id, sourceRef: ret.order.code,
+    partnerId: ret.order.restaurantId, note: `错拣退货：恢复未实际发出的订单商品（${ret.reason ?? '无原因'}）`,
+    userId: actor.userId, createdBy: actor.name ?? actor.email,
+  })
+  await ensureValuation(tx, ret.id, 'ORDER_RETURN')
+  if (ret.disposition === 'SCRAP') {
+    const scrapQty = receivedReturnQuantity(ret)
+    if (!(scrapQty > 0)) returnError('错拣商品报废缺少实际库存数量')
+    await postStockMove(tx, {
+      productId: actualProductId,
+      productName: ret.actualReturnedProductName ?? ret.productName,
+      qty: scrapQty, uomQty: scrapQty, from: LOC.STOCK, to: LOC.SCRAP,
+      type: 'SCRAP', lot: { mode: 'fefo' }, sourceType: 'ORDER_RETURN_SCRAP',
+      sourceId: ret.id, sourceRef: ret.order.code,
+      lossStage: 'CUSTOMER_RETURN', lossReason: ret.scrapReason ?? 'CUSTOMER_RETURN_DAMAGED',
+      note: `错拣商品不可再售，报损：${ret.warehouseNote ?? ret.reason ?? ''}`,
+      userId: actor.userId, createdBy: actor.name ?? actor.email,
+    })
+    await ensureValuation(tx, ret.id, 'ORDER_RETURN_SCRAP')
+  }
+}
+
 async function receiveQuarantine(tx: Tx, ret: ReturnWithOrder, actor: Actor) {
   const sourceType = 'ORDER_RETURN_QUARANTINE'
   const existing = await tx.stockMove.findFirst({ where: { sourceId: ret.id, sourceType }, select: { physicalQty: true, unitCost: true } })

@@ -42,6 +42,7 @@ export async function GET(req: Request) {
           include: {
             sourceTrip: { select: { id: true, driverName: true, vehiclePlate: true, createdAt: true } },
             order: { select: { code: true, restaurantId: true, restaurantName: true } },
+            orderLine: { select: { deliveredQty: true } },
           },
         }),
       ])

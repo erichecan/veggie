@@ -672,6 +672,7 @@ export interface OrderReturn {
   refundAmount?: number | null
   refundNote?: string | null
   order?: { code: string; restaurantId: string; restaurantName: string }
+  orderLine?: { deliveredQty?: number | null } | null
   productId: string
   productName: string
   actualReturnedProductName?: string | null

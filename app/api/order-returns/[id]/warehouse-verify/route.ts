@@ -1,7 +1,7 @@
 
 import { apiRouteErrorResponse } from '@/lib/api-route-error'
 import { markUnreportedReceiptIssues } from '@/lib/receipt-manifest'
-import { receiveReturnIntoQuarantine } from '@/lib/return-quarantine'
+import { correctMisPickReturnInventory, receiveReturnIntoQuarantine } from '@/lib/return-quarantine'
 import { hasPostedReturnInvoice, maybeInvoiceAfterReturn, lockReturnOrders } from '@/lib/return-workflow'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
@@ -93,12 +93,18 @@ export async function PUT(
               actualReturnedStockQuantity: returnedProductId !== ret.productId ? Number(actualReturnedStockQuantity) : null,
               actualReturnedProductId: actualProduct?.id ?? ret.actualReturnedProductId,
               actualReturnedProductName: actualProduct?.name ?? (actualName || ret.productName),
+              ...(returnedProductId !== ret.productId && disposition === 'SCRAP' ? { scrapQuantity: Number(actualReturnedStockQuantity) } : {}),
             } : {}),
           },
         })
         if (count === 0) return null
         if (action === 'verify' && ret.workflowVersion === 2) {
-          await receiveReturnIntoQuarantine(tx, id, user)
+          const verifiedReturn = await tx.orderReturn.findUniqueOrThrow({ where: { id }, include: { order: true, orderLine: true } })
+          if (verifiedReturn.actualReturnedProductId && verifiedReturn.actualReturnedProductId !== verifiedReturn.productId) {
+            await correctMisPickReturnInventory(tx, verifiedReturn, user)
+          } else {
+            await receiveReturnIntoQuarantine(tx, id, user)
+          }
           const intake = await tx.returnIntake.findUnique({ where: { orderReturnId: id }, select: { sourceType: true } })
           if (intake?.sourceType !== 'WAREHOUSE' && (ret.returnKind !== 'HISTORICAL' || ret.sourceTripId)) {
             await markUnreportedReceiptIssues(tx, [ret.orderId], ret.sourceTripId)

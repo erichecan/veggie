@@ -27,7 +27,7 @@ export async function reviewOrderReturn(tx: Tx, id: string, input: {
   const ret = await tx.orderReturn.findUniqueOrThrow({ where: { id }, include: { order: true, orderLine: true } })
   if (ret.status !== 'PENDING_REVIEW') returnError('退货不在待销售审核状态，请刷新')
   const outcome = input.reviewOutcome
-  const outcomes = ['ALL_SELLABLE', 'ALL_SCRAP', 'PARTIAL_SCRAP', 'INSPECTION', 'SHORTAGE', 'CUSTOMER_DISCOUNT', 'COMPANY_FULL', 'PRICE_ONLY', 'NO_GOODS', 'REJECTED', 'DUPLICATE']
+  const outcomes = ['ALL_SELLABLE', 'ALL_SCRAP', 'PARTIAL_SCRAP', 'INSPECTION', 'SHORTAGE', 'CUSTOMER_DISCOUNT', 'COMPANY_FULL', 'PRICE_ONLY', 'NO_GOODS', 'REJECTED', 'DUPLICATE', 'WRONG_ITEM_ONLY']
   if (outcome && !outcomes.includes(outcome)) returnError('退货审核结论无效', 400)
   if (input.action === 'approve' && ['REJECTED', 'DUPLICATE'].includes(outcome ?? '')) returnError('请使用驳回或合并操作', 400)
   if (outcome === 'INSPECTION' && input.action === 'approve') {
@@ -55,6 +55,23 @@ export async function reviewOrderReturn(tx: Tx, id: string, input: {
     return { orderReturn: await tx.orderReturn.findUnique({ where: { id } }), creditNoteRequests: [] }
   }
   if (!ret.disposition || !ret.warehouseVerifiedAt || ret.warehouseAcceptedQuantity == null) returnError('仓库须先确认实收数量、质量和货物去向')
+  if (outcome === 'WRONG_ITEM_ONLY') {
+    if (!ret.actualReturnedProductId || ret.actualReturnedProductId === ret.productId || receivedReturnQuantity(ret) <= 0) returnError('仅错送商品退回结案必须已核实实际商品和实收数量')
+    if (!input.note?.trim()) returnError('请说明错送商品的处理结果')
+    const posted = await tx.invoice.findMany({ where: { saleOrderIds: { has: ret.orderId }, status: { in: ['POSTED', 'PAID'] } }, select: { lines: true } })
+    const billedOriginal = posted.some(invoice => Array.isArray(invoice.lines) && (invoice.lines as Array<Record<string, unknown>>).some(row => String(row.orderLineId ?? '') === ret.orderLineId && toNum(row.qty ?? row.quantity) > 0))
+    if (billedOriginal) returnError('原订单商品已开票，不能按“只处理错送实物”结案；请在本单审核中按已开票退货处理并填写贷记金额')
+    const finalized = await tx.orderReturn.update({ where: { id }, data: {
+      workflowVersion: 2, status: 'SETTLED', approvedQuantity: 0, disposition: ret.disposition,
+      scrapReason: ret.scrapReason, scrapQuantity: ret.disposition === 'SCRAP' ? receivedReturnQuantity(ret) : 0,
+      reviewOutcome: outcome, salesNote: input.note.trim(), approvedById: actor.userId,
+      approvedByName: actor.name, approvedAt: new Date(), settledAt: new Date(),
+    } })
+    // Mis-pick stock is corrected at warehouse verification: the original
+    // ordered SKU is restored; a sellable wrong SKU needs no move, while scrap
+    // of that SKU is posted directly from stock to scrap.
+    return { orderReturn: finalized, creditNoteRequests: [], finalized: { orderId: ret.orderId, inventoryOnly: true } }
+  }
   const disposition = outcome === 'ALL_SCRAP' ? 'SCRAP' : ['ALL_SELLABLE', 'PARTIAL_SCRAP'].includes(outcome ?? '') ? 'SELLABLE' : input.disposition ?? ret.disposition
   if (disposition !== 'SELLABLE' && disposition !== 'SCRAP') returnError('请选择可再售或报废', 400)
   const physicalQuantity = receivedReturnQuantity(ret)
