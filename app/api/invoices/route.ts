@@ -160,7 +160,7 @@ export async function POST(req: Request) {
     try {
       const data = await req.json()
 
-      // 发票号由服务端发（20261020）：发票页原来传 `INV-${总数+1}`，和订单完成自动生成的草稿发票
+      // 发票号由服务端发（20261020）：发票页原来传 `INV-${总数+1}`，和订单草稿发票
       // （INV-##### 数字最大号 + 1）是两套算法，迟早撞号。没传、或传的是 INV-数字 这种序列号，都改由
       // 服务端按数字最大号发；传了别的（如手工录的外部发票号）照用
       const requestedName = String(data.name ?? '').trim().slice(0, 100)

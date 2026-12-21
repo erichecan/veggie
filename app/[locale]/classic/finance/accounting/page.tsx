@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { DriverCashBoard } from '@/components/accounting/DriverCashBoard'
 import { WriteOffBoard } from '@/components/accounting/WriteOffBoard'
 import ReceiptManifestBoard from '@/components/accounting/ReceiptManifestBoard'
-import ReceiptHandoffBoard from '@/components/accounting/ReceiptHandoffBoard'
 import UnpaidDocumentsBoard from '@/components/accounting/UnpaidDocumentsBoard'
 
 const FLOW_STEPS = [
@@ -51,8 +50,6 @@ export default function AccountingPage() {
       <ReceiptManifestBoard onReconciled={() => setWriteOffRefreshKey(key => key + 1)} />
 
       <UnpaidDocumentsBoard />
-
-      <ReceiptHandoffBoard />
 
       <section className="overflow-hidden rounded-xl border border-emerald-200 bg-white shadow-sm">
         <button type="button" aria-expanded={cashSectionOpen} className="w-full border-b border-emerald-200 bg-emerald-50 px-5 py-4 text-left hover:bg-emerald-100/70" onClick={() => setCashSectionOpen(open => !open)}>

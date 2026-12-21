@@ -4171,22 +4171,6 @@
     "RESTAURANT": "n",
     "OTHER": "n"
   },
-  "GET /api/accounting/receipt-handoffs": {
-    "BOSS": "y", "OPERATOR": "y", "FINANCE": "y", "WAREHOUSE": "n", "DISPATCH": "n", "SALES": "n",
-    "EXTERNAL_SALES": "n", "SORTER": "n", "PICKER": "n", "DRIVER": "n", "RESTAURANT": "n", "OTHER": "n"
-  },
-  "POST /api/accounting/receipt-handoffs": {
-    "BOSS": "y", "OPERATOR": "y", "FINANCE": "y", "WAREHOUSE": "n", "DISPATCH": "n", "SALES": "n",
-    "EXTERNAL_SALES": "n", "SORTER": "n", "PICKER": "n", "DRIVER": "n", "RESTAURANT": "n", "OTHER": "n"
-  },
-  "DELETE /api/accounting/receipt-handoffs/[id]": {
-    "BOSS": "y", "OPERATOR": "y", "FINANCE": "y", "WAREHOUSE": "n", "DISPATCH": "n", "SALES": "n",
-    "EXTERNAL_SALES": "n", "SORTER": "n", "PICKER": "n", "DRIVER": "n", "RESTAURANT": "n", "OTHER": "n"
-  },
-  "POST /api/accounting/receipt-handoffs/[id]/confirm": {
-    "BOSS": "y", "OPERATOR": "y", "FINANCE": "y", "WAREHOUSE": "n", "DISPATCH": "n", "SALES": "n",
-    "EXTERNAL_SALES": "n", "SORTER": "n", "PICKER": "n", "DRIVER": "n", "RESTAURANT": "n", "OTHER": "n"
-  },
   "GET /api/accounting/returns": {
     "BOSS": "y",
     "OPERATOR": "y",
@@ -4389,20 +4373,6 @@
     "FINANCE": "n",
     "WAREHOUSE": "n",
     "DISPATCH": "y",
-    "SALES": "n",
-    "EXTERNAL_SALES": "n",
-    "SORTER": "n",
-    "PICKER": "n",
-    "DRIVER": "n",
-    "RESTAURANT": "n",
-    "OTHER": "n"
-  },
-  "POST /api/finance/ledger-check/uninvoiced-orders": {
-    "BOSS": "y",
-    "OPERATOR": "y",
-    "FINANCE": "y",
-    "WAREHOUSE": "n",
-    "DISPATCH": "n",
     "SALES": "n",
     "EXTERNAL_SALES": "n",
     "SORTER": "n",

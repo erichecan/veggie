@@ -1,4 +1,3 @@
-import { createOrderInvoiceDraftsBatch } from '@/lib/invoice-from-order'
 import type { Prisma } from '@/lib/generated/prisma/client'
 import { round2, toNum } from '@/lib/decimal-helpers'
 import { nextSequenceName } from '@/lib/sequence-number'
@@ -13,10 +12,6 @@ type Tx = Prisma.TransactionClient
 type Actor = { userId: string; name?: string | null; email: string }
 export { returnError, lockReturnOrders, assertReturnsResolved } from '@/lib/return-invoice-guard'
 import { returnError, lockReturnOrders } from '@/lib/return-invoice-guard'
-
-export async function maybeInvoiceAfterReturn(tx: Tx, orderId: string) {
-  await createOrderInvoiceDraftsBatch(tx, [orderId])
-}
 
 export async function reviewOrderReturn(tx: Tx, id: string, input: {
   action: 'approve' | 'reject'; approvedQuantity?: number; note?: string; exchangeOrderId?: string; disposition?: 'SELLABLE' | 'SCRAP'; scrapReason?: string; reviewOutcome?: string; scrapQuantity?: number; creditAmountExTax?: number
@@ -51,7 +46,6 @@ export async function reviewOrderReturn(tx: Tx, id: string, input: {
     }
     await tx.orderReturn.update({ where: { id }, data: { status: 'REJECTED', reviewOutcome: outcome ?? 'REJECTED', duplicateOfReturnId, salesNote: input.note.trim(), approvedById: actor.userId, approvedByName: actor.name, approvedAt: new Date() } })
     if (!(await hasPostedReturnInvoice(tx, ret.orderId))) await syncOrderGoodsReturnStatus(tx, [{ orderId: ret.orderId, status: 'REJECTED', productName: ret.productName, quantity: toNum(ret.quantity) }], actor)
-    await maybeInvoiceAfterReturn(tx, ret.orderId)
     return { orderReturn: await tx.orderReturn.findUnique({ where: { id } }), creditNoteRequests: [] }
   }
   if (!ret.disposition || !ret.warehouseVerifiedAt || ret.warehouseAcceptedQuantity == null) returnError('仓库须先确认实收数量、质量和货物去向')
@@ -113,7 +107,6 @@ export async function reviewOrderReturn(tx: Tx, id: string, input: {
       } })
     }
     const finalized = await finalizeOrderReturn(tx, id, actor, { unitPrice, taxRate, creditAmountExTax: subtotalExTax })
-    await maybeInvoiceAfterReturn(tx, ret.orderId)
     return { orderReturn: await tx.orderReturn.findUnique({ where: { id } }), creditNoteRequests: [], finalized }
   }
   const prefix = `CNR-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-`

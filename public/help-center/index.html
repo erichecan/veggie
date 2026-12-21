@@ -143,7 +143,7 @@
     </details>
 
     <details class="workflow" id="invoice-flow" data-search="订单 配送完成 自动草稿发票 过账 发票客户账期">
-      <summary><span class="num">12A</span>销售 / 财务：从配送完成到发票过账</summary><div class="workflow-body"><ol class="steps"><li>配送人员完成订单并登记实际送达数量/差异。</li><li>系统根据订单与已确认的业务事实生成发票草稿；如果有待处理退货/审核，过账会受到前置校验。</li><li>销售或财务检查客户、订单来源、实送数量、单价、税额、付款条款和合计。</li><li>发现数量/金额问题时回到差异或退货审批流程处理，再复核草稿。</li><li>确认无误后过账。发票进入应收账款，并可供收款分配。</li></ol><div class="result"><b>完成标志：</b>发票显示已过账；收款才可按规则分配到正式发票。</div><div class="warning"><b>不可跳过：</b>“配送完成”“回单已核销”“发票草稿”“发票过账”是不同事实；先完成对应业务检查，再进入下一步。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/finance/invoices" target="_blank" rel="noreferrer">打开发票 ↗</a></div>
+      <summary><span class="num">12A</span>销售 / 财务：从配送完成到发票过账</summary><div class="workflow-body"><ol class="steps"><li>配送人员完成订单并登记实际送达数量/差异。</li><li>配送及业务核对完成后，由会计 B 在发票模块手动创建草稿。</li><li>会计 B 检查客户、订单来源、实送数量、单价、税额、付款条款和合计。</li><li>发现数量/金额问题时回到差异或退货审批流程处理，再复核草稿。</li><li>确认无误后过账。会计 C 登记客户实收时，系统直接分配收款并更新发票余额。</li></ol><div class="result"><b>完成标志：</b>发票已过账；登记收款后发票余额立即更新。</div><div class="warning"><b>顺序：</b>订单完成不会自动开票；收款销账关联已过账发票。</div><a class="route" href="https://www.johnstonebros.ie/zh/classic/finance/invoices" target="_blank" rel="noreferrer">打开发票 ↗</a></div>
     </details>
 
     <details class="workflow" id="return" data-search="退货 退换货 司机 仓库 销售 财务 审核 库存 贷记">

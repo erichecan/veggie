@@ -11,17 +11,10 @@ import { recomputeInvoiceBalance } from '@/lib/finance/invoice-balance'
 import { paymentJournalByCode } from '@/lib/finance/payment-journals'
 import { allocateBatchPayment } from '@/lib/finance/batch-payment-allocation'
 
-function irelandMonth(date: Date) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit' }).formatToParts(date)
-  return `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}`
-}
-
 /** Register one customer receipt, allocate it across selected invoices, and post one balanced journal entry atomically. */
 export async function POST(req: Request) {
   return withAuth(req, async user => {
     let requestIdempotencyKey = ''
-    let requestTransactionMonth = ''
-    let requestCustomerId = ''
     try {
       const data = await req.json()
       const invoiceIds: string[] = Array.from(new Set<string>((Array.isArray(data.invoiceIds) ? data.invoiceIds : []).map((id: unknown) => String(id).trim()).filter(Boolean)))
@@ -31,13 +24,11 @@ export async function POST(req: Request) {
       const amount = Number(data.amount)
       const paidAt = data.paidAt ? new Date(data.paidAt) : new Date()
       const config = paymentJournalByCode(code)
-      if (invoiceIds.length < 2 || invoiceIds.length > 100) return NextResponse.json({ error: '请选择 2 至 100 张发票' }, { status: 400 })
+      if (invoiceIds.length < 1 || invoiceIds.length > 100) return NextResponse.json({ error: '请选择 1 至 100 张发票' }, { status: 400 })
       if (!config) return NextResponse.json({ error: '收款账簿无效' }, { status: 400 })
       if (!idempotencyKey || idempotencyKey.length > 100) return NextResponse.json({ error: '收款请求标识无效，请关闭窗口后重试' }, { status: 400 })
       if (!Number.isFinite(amount) || amount <= 0 || round2(amount) !== amount) return NextResponse.json({ error: '实收金额必须大于 0，且最多保留两位小数' }, { status: 400 })
       if (!Number.isFinite(paidAt.getTime())) return NextResponse.json({ error: '收款日期无效' }, { status: 400 })
-      const transactionMonth = irelandMonth(paidAt)
-      requestTransactionMonth = transactionMonth
       const previous = await prisma.paymentBatch.findUnique({ where: { idempotencyKey }, include: { payments: true } })
       if (previous) return NextResponse.json(serializeApi(previous), { status: 200 })
       const journal = await prisma.paymentJournal.findUnique({ where: { code: config.code }, include: { account: { select: { code: true } } } })
@@ -46,14 +37,11 @@ export async function POST(req: Request) {
         await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ANY(${invoiceIds}::text[]) ORDER BY id FOR UPDATE`
         const invoices = await tx.invoice.findMany({ where: { id: { in: invoiceIds } }, orderBy: { id: 'asc' } })
         if (invoices.length !== invoiceIds.length) throw Object.assign(new Error('部分发票不存在'), { status: 404 })
-        if (invoices.some(i => String(i.status) !== 'POSTED' || toNum(i.amountDue) <= 0)) {
+        if (invoices.some(i => !['POSTED', 'PAID'].includes(String(i.status)) || toNum(i.amountDue) <= 0)) {
           throw Object.assign(new Error('所选发票必须全部为已过账且尚有待收款'), { status: 400 })
         }
         const customerId = invoices[0].customerId
-        requestCustomerId = customerId
         if (invoices.some(i => i.customerId !== customerId)) throw Object.assign(new Error('一次合并收款只能选择同一客户的发票'), { status: 400 })
-        const monthlyBatch = await tx.paymentBatch.findUnique({ where: { customerId_transactionMonth: { customerId, transactionMonth } }, select: { id: true } })
-        if (monthlyBatch) throw Object.assign(new Error(`该客户 ${transactionMonth} 月的收款交易已登记（${monthlyBatch.id}）`), { status: 409 })
         const allocation = allocateBatchPayment(invoices.map(i => ({
           id: i.id, name: i.name, invoiceDate: i.invoiceDate, amountDue: toNum(i.amountDue),
         })), amount)
@@ -61,7 +49,7 @@ export async function POST(req: Request) {
         const allocations = allocation.allocations.filter(x => x.allocated > 0).map(x => ({ invoice: invoiceById.get(x.id)!, amount: x.allocated }))
         const note = data.note ? String(data.note).trim().slice(0, 500) : null
         const batch = await tx.paymentBatch.create({ data: {
-          customerId, paymentJournalId: journal.id, amount, idempotencyKey, transactionMonth, method: config.method,
+          customerId, paymentJournalId: journal.id, amount, idempotencyKey, transactionMonth: null, method: config.method,
           paidAt, note,
           createdBy: user.name ?? user.email,
         } })
@@ -109,10 +97,6 @@ export async function POST(req: Request) {
         if (requestIdempotencyKey) {
           const existing = await prisma.paymentBatch.findUnique({ where: { idempotencyKey: requestIdempotencyKey }, include: { payments: true } }).catch(() => null)
           if (existing) return NextResponse.json(serializeApi(existing), { status: 200 })
-        }
-        if (requestCustomerId && requestTransactionMonth) {
-          const monthlyBatch = await prisma.paymentBatch.findUnique({ where: { customerId_transactionMonth: { customerId: requestCustomerId, transactionMonth: requestTransactionMonth } }, select: { id: true } }).catch(() => null)
-          if (monthlyBatch) return NextResponse.json({ error: `该客户 ${requestTransactionMonth} 月的收款交易已登记（${monthlyBatch.id}）` }, { status: 409 })
         }
       }
       console.error('[POST /api/payments/batch]', error)

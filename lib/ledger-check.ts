@@ -295,19 +295,16 @@ export async function fixOrdersWithoutStock(actor: { userId: string; name?: stri
   return { total: rows.length, fixed, failed }
 }
 
-/**
- * 已完成且已核销确认却没有发票的订单（20261021「待开票」）。本该在核销确认时自动出草稿发票
- * （见 app/api/orders/bulk/route.ts mark_returned），以下几种情况漏掉了：
- *   - 订单页直接改「已完成」不回填实送量，草稿发票按实送量 0 开不出来（已修，见 fillDeliveredQtyIfUnrecorded）；
- *   - 发票号撞号失败被静默吞掉（20261020 已修）；
- *   - 核销确认时触发开票本身失败（20261026，mark_returned 里失败只记日志不回滚核销）。
- * Odoo 导入的历史单是 LOCKED，不在此列。
- *
- * ⛔ 20261026 code-review 修复：加 returnStatus=RETURNED 条件。20261026 之前这里只看
- * status=COMPLETED，开票本来就挂在"标记完成"那一步；改成挂在"核销确认"之后，COMPLETED
- * 但还没核销的单（新增的、设计内的中间状态）会被这条探针误判成"漏开票"，「统一补开草稿
- * 发票」会在会计核对送达量之前就按下单量全送把发票开出来，正是这次改动要防的场景。
- */
+/** 调度台已「标记完成」、出发时生成的行程却还没完成（20261020 之前的标记完成不回写行程） */
+export async function findCompletedWavesWithOpenTrips(): Promise<Row[]> {
+  return q(`
+    SELECT t.id, t.name, t."driverName", t.status::text AS status, w.name AS "waveName", w."completedAt"
+    FROM "Trip" t JOIN "PickingWave" w ON w.id = t."waveId"
+    WHERE w."completedAt" IS NOT NULL AND t.status <> 'COMPLETED'
+    ORDER BY w."completedAt" DESC`)
+}
+
+/** Historical audit helper retained for existing audit tests; this is no longer a live finding. */
 export async function findUninvoicedCompletedOrders(): Promise<Row[]> {
   return q(`
     SELECT o.id, o.code, o."restaurantName", o."deliveryDate", o."totalAmount"::float AS "totalAmount",
@@ -317,47 +314,6 @@ export async function findUninvoicedCompletedOrders(): Promise<Row[]> {
       AND o."returnStatus" = 'RETURNED'
       AND o.id NOT IN (SELECT unnest("saleOrderIds") FROM "Invoice" WHERE status <> 'CANCELLED')
     ORDER BY o."deliveryDate" DESC NULLS LAST`)
-}
-
-const uninvoicedOrders: Check = async () => {
-  const rows = await findUninvoicedCompletedOrders()
-  return {
-    key: 'completed_without_invoice', label: '已核销但没有发票的订单（待开票）', labelEn: 'Written-off orders without an invoice',
-    severity: 'info', diffCount: rows.length, amount: rows.reduce((s, r) => s + num(r.totalAmount), 0), samples: cleanSamples(rows),
-    note: '可点「统一补开草稿发票」：实送量没记过的按全送补上，再按核销确认时同一套逻辑开草稿发票（可重复点，已开过的跳过）',
-  }
-}
-
-/** 统一补开草稿发票（客户 20261021）：每张单独立，单张失败不影响其它 */
-export async function fixUninvoicedOrders() {
-  const { fillDeliveredQtyIfUnrecorded } = await import('@/lib/delivery-complete')
-  const { createDraftInvoiceForOrder } = await import('@/lib/invoice-from-order')
-  const rows = await findUninvoicedCompletedOrders()
-  const fixed: Array<{ code: string; invoiceId: string; filledDeliveredQty: boolean }> = []
-  const skipped: Array<{ code: string; reason: string }> = []
-  const failed: Array<{ code: string; error: string }> = []
-  for (const r of rows) {
-    const id = String(r.id)
-    const code = String(r.code ?? r.id)
-    try {
-      const filled = await fillDeliveredQtyIfUnrecorded(id)
-      const inv = await createDraftInvoiceForOrder(prisma as never, id)
-      if (inv) fixed.push({ code, invoiceId: inv.id, filledDeliveredQty: filled })
-      else skipped.push({ code, reason: '没有可开票的行（全部为 0 数量）' })
-    } catch (e) {
-      failed.push({ code, error: e instanceof Error ? e.message : String(e) })
-    }
-  }
-  return { total: rows.length, fixed, skipped, failed }
-}
-
-/** 调度台已「标记完成」、出发时生成的行程却还没完成（20261020 之前的标记完成不回写行程） */
-export async function findCompletedWavesWithOpenTrips(): Promise<Row[]> {
-  return q(`
-    SELECT t.id, t.name, t."driverName", t.status::text AS status, w.name AS "waveName", w."completedAt"
-    FROM "Trip" t JOIN "PickingWave" w ON w.id = t."waveId"
-    WHERE w."completedAt" IS NOT NULL AND t.status <> 'COMPLETED'
-    ORDER BY w."completedAt" DESC`)
 }
 
 const openTripsOfCompletedWaves: Check = async () => {
@@ -485,7 +441,7 @@ export function registerLedgerCheck(c: Check) { EXTRA_CHECKS.push(c) }
 
 export const FINANCE_CHECKS: Check[] = [
   invoiceBalance, vendorBillBalance, creditNoteBounds, journalBalanced, missingAccounts,
-  arGlVsSubledger, unappliedCreditNotes, paymentsWithoutJournal, uninvoicedOrders, openTripsOfCompletedWaves,
+  arGlVsSubledger, unappliedCreditNotes, paymentsWithoutJournal, openTripsOfCompletedWaves,
 ]
 
 export async function runLedgerChecks(): Promise<LedgerCheckResult[]> {

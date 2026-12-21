@@ -2,7 +2,7 @@
 import { apiRouteErrorResponse } from '@/lib/api-route-error'
 import { markUnreportedReceiptIssues } from '@/lib/receipt-manifest'
 import { correctMisPickReturnInventory, receiveReturnIntoQuarantine } from '@/lib/return-quarantine'
-import { hasPostedReturnInvoice, maybeInvoiceAfterReturn, lockReturnOrders } from '@/lib/return-workflow'
+import { hasPostedReturnInvoice, lockReturnOrders } from '@/lib/return-workflow'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { withAuth } from '@/lib/auth'
@@ -129,7 +129,6 @@ export async function PUT(
           })
         }
 
-        if (action === 'reject') await maybeInvoiceAfterReturn(tx, ret.orderId)
         return tx.orderReturn.findUnique({ where: { id } })
       }, { timeout: 60000, maxWait: 10000 })
 

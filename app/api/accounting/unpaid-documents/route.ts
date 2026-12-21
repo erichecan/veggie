@@ -28,7 +28,7 @@ export async function GET(req: Request) {
       const unpaidOrderIds = uniqueUnpaidEntries.map(entry => entry.orderId)
       const unpaidOrderIdSet = new Set(unpaidOrderIds)
 
-      const [orders, draftInvoices, openInvoices, pendingReturns, unresolvedIntakes, pendingHandoffs] = await Promise.all([
+      const [orders, draftInvoices, openInvoices, pendingReturns, unresolvedIntakes] = await Promise.all([
         unpaidOrderIds.length ? prisma.order.findMany({
           where: { id: { in: unpaidOrderIds } },
           select: { id: true, code: true, restaurantId: true, restaurantName: true, deliveryDate: true, paymentTerm: true, returnStatus: true, returnIssueNote: true },
@@ -51,10 +51,6 @@ export async function GET(req: Request) {
           where: { status: { in: ['OPEN', 'CUSTOMER_IDENTIFIED'] }, candidateOrderIds: { hasSome: unpaidOrderIds } },
           select: { candidateOrderIds: true },
         }) : Promise.resolve([]),
-        prisma.receiptHandoff.findMany({
-          where: { status: 'PENDING' },
-          select: { id: true, invoiceIds: true, amount: true, paidAt: true, method: true, createdBy: true },
-        }),
       ])
 
       const customers = await prisma.customer.findMany({
@@ -134,20 +130,14 @@ export async function GET(req: Request) {
         select: { id: true, code: true, deliveryDate: true, paymentTerm: true, restaurantId: true },
       }) : []
       const openOrderById = new Map(openOrders.map(order => [order.id, order]))
-      const pendingHandoffByInvoice = new Map<string, typeof pendingHandoffs[number]>()
-      for (const handoff of pendingHandoffs) for (const invoiceId of handoff.invoiceIds) {
-        if (!pendingHandoffByInvoice.has(invoiceId)) pendingHandoffByInvoice.set(invoiceId, handoff)
-      }
       const outstandingInvoices = openInvoices.filter(invoice => isOutstandingInvoice(invoice.status, Number(invoice.amountDue))).map(invoice => {
         const linkedOrders = invoice.saleOrderIds.map(id => openOrderById.get(id)).filter((order): order is NonNullable<typeof order> => Boolean(order))
-        const handoff = pendingHandoffByInvoice.get(invoice.id)
         return {
           ...invoice,
           orderCodes: invoice.saleOrderIds.map(id => openOrderById.get(id)?.code ?? id.slice(-6).toUpperCase()),
           deliveryDates: linkedOrders.map(order => order.deliveryDate).filter(Boolean),
           paymentTerm: invoice.paymentTerms || linkedOrders.find(order => order.paymentTerm)?.paymentTerm || termByCustomer.get(invoice.customerId) || null,
-          pendingHandoff: handoff ? { id: handoff.id, amount: handoff.amount, paidAt: handoff.paidAt, method: handoff.method, createdBy: handoff.createdBy } : null,
-          stage: handoff ? 'WAITING_ACCOUNTING_A' as const : 'OUTSTANDING' as const,
+          stage: 'OUTSTANDING' as const,
         }
       })
 
@@ -161,7 +151,6 @@ export async function GET(req: Request) {
           ]).size,
           drafts: draftInvoiceRows.length,
           outstanding: outstandingInvoices.length,
-          waitingAccountingA: outstandingInvoices.filter(invoice => invoice.pendingHandoff).length,
         },
         unbilledOrders,
         draftInvoices: draftInvoiceRows,

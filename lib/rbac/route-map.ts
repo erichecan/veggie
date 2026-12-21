@@ -190,10 +190,6 @@ export const API_ROUTE_RULES: readonly RouteRule[] = [
   { pattern: '/api/accounting/driver-cash/confirm', methods: ['POST'], permission: 'finance.settlement.confirm' },
   { pattern: '/api/accounting/receipt-manifests', methods: ['GET', 'POST'], permission: ['finance.write_off.confirm', 'dispatch.goods_return.review'] },
   { pattern: '/api/accounting/unpaid-documents', methods: R, permission: ['finance.write_off.confirm', 'finance.payment.read'], note: '财务全局跨批次未付款单据与未结发票汇总' },
-  { pattern: '/api/accounting/receipt-handoffs', methods: ['GET'], permission: ['finance.write_off.confirm', 'finance.payment.read'] },
-  { pattern: '/api/accounting/receipt-handoffs', methods: ['POST'], permission: 'finance.payment.create' },
-  { pattern: '/api/accounting/receipt-handoffs/*', methods: ['DELETE'], permission: 'finance.payment.create' },
-  { pattern: '/api/accounting/receipt-handoffs/*/confirm', methods: ['POST'], permission: 'finance.write_off.confirm' },
   { pattern: '/api/accounting/returns', methods: R, permission: 'finance.settlement.read', note: '核销管理页回单清单（20261021）' },
   // ⛔ 20261026 补登：这两条路由上线时漏登记，未登记=默认拒绝（见 canAccessApi 注释），
   // 之前所有角色一直 403，功能等于没上线；本次借核销改数量顺手发现并修。
@@ -293,7 +289,6 @@ export const API_ROUTE_RULES: readonly RouteRule[] = [
   { pattern: '/api/accounts/**', methods: R, permission: 'finance.account.read' },
   { pattern: '/api/accounts/**', methods: W, permission: 'finance.account.manage' },
   { pattern: '/api/finance/ledger-check/orders-without-stock', methods: ['POST'], permission: 'stock.move.create', note: '统一补扣会改库存（20261015），与手工调整库存同权限' },
-  { pattern: '/api/finance/ledger-check/uninvoiced-orders', methods: ['POST'], permission: 'finance.invoice.create', note: '统一补开草稿发票（20261021），与手工开票同权限' },
   { pattern: '/api/finance/ledger-check/open-trips', methods: ['POST'], permission: 'dispatch.trip.update', note: '统一补完成行程（20261021），与改行程同权限' },
   { pattern: '/api/finance/ledger-check/orphan-wave-orders', methods: ['POST'], permission: 'dispatch.wave.update', note: '统一退回已确认（20261021），与调度台移出订单同权限' },
   { pattern: '/api/finance/**', permission: 'finance.account.read' },

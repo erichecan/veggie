@@ -42,11 +42,11 @@ const ROLE_HELP_ZH: Record<string, RoleHelp> = {
       },
       {
         q: '⑤ 发票：配送完成后如何开票？',
-        a: '配送完成后系统自动生成发票草稿。进入「发票」页面 → 核对实际送达数量和金额 → 点「确认发票」完成开票。发票状态变为「已开票」，记入客户应收账款。',
+        a: '配送及业务核对完成后，由会计 B 在「发票」页面手动创建草稿，核对数量和金额后过账。会计 C 登记实收时，系统立即分配收款并更新发票余额。',
       },
       {
         q: '整体流程是什么？',
-        a: '下单 → 生成波次 → 拣货 → 分货 → 指派司机 → 司机配送签收 → 自动生成发票 → 确认开票。可在「业务流程图」页面查看完整可视化流程图。',
+        a: '下单 → 生成波次 → 拣货 → 分货 → 指派司机 → 配送及业务核对 → 会计 B 手动建票并过账 → 会计 C 登记实收并直接销账。可在「业务流程图」页面查看完整可视化流程图。',
       },
     ],
   },
@@ -144,11 +144,11 @@ const ROLE_HELP_EN: Record<string, RoleHelp> = {
       },
       {
         q: '⑤ Invoicing: how do I invoice after delivery?',
-        a: 'A draft invoice is generated automatically once delivery is done. Go to "Invoices" → verify the actual delivered quantity and amount → click "Confirm Invoice" to finish. The invoice status becomes "Invoiced" and is recorded against the customer\'s receivables.',
+        a: 'After delivery and business checks, accounting B creates the invoice in "Invoices", verifies quantities and amounts, then posts it. Accounting C records the customer receipt against posted invoices, and the balance updates immediately.',
       },
       {
         q: 'What does the whole flow look like?',
-        a: 'Place order → generate wave → pick → sort → assign driver → driver delivers & confirms → invoice draft auto-generated → confirm invoice. See the full diagram on the "Business Flow" page.',
+        a: 'Place order → generate wave → pick → sort → assign driver → delivery and business checks → accounting B creates and posts the invoice → accounting C records the receipt and settles it. See the full diagram on the "Business Flow" page.',
       },
     ],
   },

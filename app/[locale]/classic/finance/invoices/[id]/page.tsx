@@ -134,11 +134,11 @@ export default function ClassicInvoiceDetailPage() {
       : `收款日期不属于当前财年（${currentYear}），可能录入有误。仍要使用 ${payDate} 吗？`)) return
     setPayBusy(true)
     try {
-      await apiPost('/api/accounting/receipt-handoffs', {
+      await apiPost('/api/payments/batch', {
         invoiceIds: [inv.id], idempotencyKey: crypto.randomUUID(), amount, paymentJournalCode: payJournalCode,
         paidAt: `${payDate}T00:00:00.000Z`, note: payNote || undefined,
       })
-      toast.success(isEn ? `€${amount.toFixed(2)} received and sent to accounting A for paper verification` : `已登记实收 €${amount.toFixed(2)}，并转交会计 A 核对纸单后销账`)
+      toast.success(isEn ? `€${amount.toFixed(2)} received and allocated` : `已登记并销账 €${amount.toFixed(2)}`)
       setPayAmount(''); setPayNote('')
       await load()
     } catch (err) {
@@ -566,9 +566,8 @@ export default function ClassicInvoiceDetailPage() {
               placeholder={isEn ? 'Note (optional)' : '备注(可选)'}
               className="flex-1 min-w-32 border border-amber-300 rounded px-2 py-1 text-sm"
             />
-            <Button size="sm" disabled={payBusy} onClick={() => addPayment(Number(payAmount))}>{isEn ? 'Hand off to accounting A' : '交会计 A 核对纸单'}</Button>
-            <span className="text-[11px] text-amber-600">{isEn ? 'Invoice stays open until accounting A verifies the papers and posts the receipt.' : '会计 A 核对纸单并确认销账后，发票才会更新为已付款。'}</span>
-            <span className="w-full text-[11px] text-amber-700">{isEn ? 'The received amount and payment method are recorded now. A will match the physical invoice and delivery slips before allocating the receipt.' : '此处只登记客户实收和付款方式；系统会把关联发票与送货单交给会计 A，核对纸单后再分配收款。'}</span>
+            <Button size="sm" disabled={payBusy} onClick={() => addPayment(Number(payAmount))}>{isEn ? 'Record receipt and settle' : '登记收款并销账'}</Button>
+            <span className="text-[11px] text-amber-600">{isEn ? 'The receipt is allocated and the invoice balance updates immediately.' : '登记后立即分配收款并更新发票余额。'}</span>
             {payJournalCode === 'DIRECT_DEBIT' && (
               <span className="w-full text-[11px] text-amber-700">
                 {isEn ? 'Record this only after the SEPA debit has actually been collected; this does not initiate a debit or create a mandate.' : '请在 SEPA 扣款实际到账后登记；此操作不会发起扣款或创建授权书。'}
@@ -582,8 +581,8 @@ export default function ClassicInvoiceDetailPage() {
       <div className="mt-4 p-3 rounded-lg text-xs border bg-purple-50 border-purple-100 text-purple-700">
         <strong>{isEn ? 'Demo: ' : 'Demo 演示：'}</strong>
         {isEn
-          ? 'Draft → post the invoice → record the received amount and hand the paper slips to accounting A; A verifies them before the receipt is allocated.'
-          : '草稿 → 会计 B 确认发票 → 登记客户实收并交会计 A 核对纸单；A 确认后才分配收款并更新发票余额。'}
+          ? 'Accounting B creates and posts the invoice → accounting C records the receipt and settles it immediately.'
+          : '会计 B 手动创建并过账发票 → 会计 C 登记实收并立即销账。'}
       </div>
       <ActionLogPanel resource="invoice" resourceId={String(params.id)} />
     </div>

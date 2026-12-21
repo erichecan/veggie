@@ -1384,7 +1384,7 @@ model PaymentBatch {
   id               String         @id @default(cuid())
   /// Client generated token makes receipt submission safe to retry after a timeout.
   idempotencyKey   String?        @unique
-  /// Ireland calendar month in which this customer's single monthly batch was received (YYYY-MM).
+  /// Legacy monthly-batch key; immediate receipt entries leave this null so customers can have multiple receipts per month.
   transactionMonth String?
   customerId       String
   paymentJournalId String
@@ -1401,8 +1401,8 @@ model PaymentBatch {
   @@unique([customerId, transactionMonth])
 }
 
-/// Customer receipts collected by accounting C and handed to accounting A for
-/// paper-document verification before they are allocated to posted invoices.
+/// Historical customer receipt handoffs from the retired accounting C → A workflow.
+/// New receipts are stored as PaymentBatch rows and allocated immediately.
 model ReceiptHandoff {
   id               String         @id @default(cuid())
   idempotencyKey   String?        @unique

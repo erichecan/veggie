@@ -527,8 +527,8 @@ function OpenReturns({ businessDate }: { businessDate: string | null }) {
               {bulkLoading ? '处理中…' : '✅ 确认核销'}
             </button>
             <button onClick={() => setIssueMode('batch')} disabled={bulkLoading} className="px-3 py-1.5 rounded text-sm font-medium bg-amber-50 text-amber-700 disabled:opacity-50">❗ 退回核实</button>
-            <button onClick={() => generateInvoices([...selected])} disabled={invoiceLoading || selectedHasUnscanned} className="px-3 py-1.5 border rounded text-sm font-medium bg-white disabled:opacity-50" style={{ borderColor: ACCENT, color: ACCENT }} data-testid="writeoff-bulk-invoice" title={selectedHasUnscanned ? '所选订单中有未在应回清单记录扫码的订单，请先扫描单号' : '核销确认时已自动开票，这里只用于补开当时失败/遗漏的发票'}>
-              {invoiceLoading ? '生成中…' : '🧾 补开漏开的发票'}
+            <button onClick={() => generateInvoices([...selected])} disabled={invoiceLoading || selectedHasUnscanned} className="px-3 py-1.5 border rounded text-sm font-medium bg-white disabled:opacity-50" style={{ borderColor: ACCENT, color: ACCENT }} data-testid="writeoff-bulk-invoice" title={selectedHasUnscanned ? '所选订单中有未在应回清单记录扫码的订单，请先扫描单号' : '按会计操作创建所选订单的发票草稿'}>
+              {invoiceLoading ? '生成中…' : '🧾 为所选订单创建发票草稿'}
             </button>
             <button onClick={() => setSelected(new Set())} className="px-3 py-1.5 border border-gray-300 rounded text-sm text-gray-500 bg-white">取消选择</button>
           </div>

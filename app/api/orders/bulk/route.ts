@@ -9,7 +9,6 @@ import { syncOrderStock } from '@/lib/order-stock'
 import { toNum, round2 } from '@/lib/decimal-helpers'
 import { removeOrderFromAllWaves } from '@/lib/wave-assign'
 import { WavePickLockedError } from '@/lib/wave-pick-lock'
-import { createOrderInvoiceDraftsBatch, isUniqueViolation } from '@/lib/invoice-from-order'
 import { recalcReceiptBatchCommission } from '@/lib/commission'
 import { confirmOrdersInTransaction } from '@/lib/order-confirmation'
 
@@ -231,25 +230,10 @@ export async function POST(req: Request) {
         })) }).catch((error: unknown) => console.error('[BulkAudit mark_returned]', error))
 
         if (status === 'RETURNED') {
-          for (let attempt = 0; ; attempt++) {
-            try {
-              const result = await prisma.$transaction(async tx => {
-                await lockReturnOrders(tx, ids)
-                const result = await createOrderInvoiceDraftsBatch(tx, ids)
-                const deferred = new Set(result.deferred)
-                await recalcReceiptBatchCommission(tx, ids.filter(id => !deferred.has(id)))
-                return result
-              }, { timeout: 60000, maxWait: 10000 })
-              detail += `；已开 ${result.created} 张发票草稿`
-              if (result.deferred.length) detail += `；${result.deferred.length} 单待退货或贷记处理后开票`
-              break
-            } catch (error) {
-              if (isUniqueViolation(error) && attempt < 2) continue
-              console.error('[write-off: batch invoice/commission]', error)
-              detail += '；发票草稿或提成生成失败，可用「补开漏开的发票」重试'
-              break
-            }
-          }
+          await prisma.$transaction(async tx => {
+            await lockReturnOrders(tx, ids)
+            await recalcReceiptBatchCommission(tx, ids)
+          }, { timeout: 60000, maxWait: 10000 })
         }
 
       } else if (action === 'confirm') {

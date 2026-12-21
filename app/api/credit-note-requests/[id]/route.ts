@@ -1,4 +1,4 @@
-import { finalizeOrderReturn, hasPostedReturnInvoice, lockReturnOrders, maybeInvoiceAfterReturn, returnError } from '@/lib/return-workflow'
+import { finalizeOrderReturn, hasPostedReturnInvoice, lockReturnOrders, returnError } from '@/lib/return-workflow'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { withAuth } from '@/lib/auth'
@@ -46,7 +46,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
           const updated = await tx.creditNoteRequest.update({ where: { id }, data: { status: 'APPROVED', reviewedById: user.userId, reviewedByName: user.name, reviewedAt: new Date(), reviewNote: body.reviewNote?.trim() || null, creditNoteId: finalized.creditNote?.id ?? null, ...(red ? { totalIncTax: round2(finalized.creditNotes.reduce((sum, note) => sum + toNum(note.totalIncTax), 0)) } : {}) } })
           // Invoice creation is deferred while this request is pending. Approve
           // it first so the original delivered quantity can now be invoiced.
-          if (!red) await maybeInvoiceAfterReturn(tx, sourceReturn.orderId)
           return { request: updated, creditNote: finalized.creditNote, creditNotes: finalized.creditNotes }
         }
         if (body.action === 'reject') {

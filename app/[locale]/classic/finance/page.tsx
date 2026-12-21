@@ -75,7 +75,7 @@ export default function ClassicFinancePage() {
     apiGet<Order[]>('/api/orders?include_lines=false').then(data => setOrders(data)).catch(() => {})
     apiGet<Customer[]>('/api/customers').then(data => setCustomers(data)).catch(() => {})
     // SSOT(应收口径,P1-6): 本期欠款 = Σ未付发票 amountDue(DRAFT+POSTED;PAID=0;排除 CANCELLED)。
-    // 配合"完成订单自动建 DRAFT 发票",每张送达单都有发票,口径不漏单且与发票/收款挂钩。
+    // 发票由会计手动创建；应收汇总按现有发票余额计算，不假定每张送达单都已建票。
     //
     // 这个汇总以前是把 /api/invoices 全部 148,285 张发票拉到浏览器再跑循环加起来的
     // ——74 MB / 15 秒，且单次请求就能把服务端内存推到 1.09 GiB。口径没变，只是把

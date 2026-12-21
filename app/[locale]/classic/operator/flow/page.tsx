@@ -109,12 +109,12 @@ const FLOW_STEPS_ZH: FlowStep[] = [
     title: '开票与对账',
     who: '销售 / 财务',
     whoColor: '#047857',
-    desc: '系统根据实际送达数量自动生成发票草稿，销售确认后发送给餐馆。',
+    desc: '业务核对完成后由会计 B 手动创建并过账发票，会计 C 登记实收时直接销账。',
     href: '/classic/finance/invoices',
     details: [
-      '配送完成后系统生成发票草稿',
-      '核对数量与金额后点「确认发票」',
-      '发票状态变为「已开票」，记入应收账款',
+      '会计 B 手动创建草稿并核对数量与金额',
+      '会计 B 过账，发票进入应收账款',
+      '会计 C 登记实收，系统立即更新发票余额',
     ],
   },
 ]
@@ -210,12 +210,12 @@ const FLOW_STEPS_EN: FlowStep[] = [
     title: 'Invoicing & Reconciliation',
     who: 'Sales / Finance',
     whoColor: '#047857',
-    desc: 'The system auto-generates a draft invoice based on actual delivered quantities; sales confirms it and sends it to the restaurant.',
+    desc: 'After delivery and business checks, accounting B creates and posts the invoice; accounting C records receipts and settles posted invoices immediately.',
     href: '/classic/finance/invoices',
     details: [
-      'A draft invoice is generated once delivery is complete',
-      'Verify quantities and amounts, then click "Confirm Invoice"',
-      'Invoice status becomes "Invoiced" and is recorded in accounts receivable',
+      'Accounting B creates a draft after delivery and business checks',
+      'Verify quantities and amounts, then post the invoice',
+      'Accounting C records the receipt and the system updates the invoice balance immediately',
     ],
   },
 ]

@@ -23,7 +23,6 @@ import { SearchableDropdown } from '@/components/shared/searchable-dropdown'
 import { useRefetchOnFocus } from '@/lib/hooks/use-refetch-on-focus'
 import { formatDateOnly } from '@/lib/format-date'
 import { allocateBatchPayment } from '@/lib/finance/batch-payment-allocation'
-import MyReceiptHandoffs from '@/components/accounting/MyReceiptHandoffs'
 
 const STATUS_LABEL_ZH: Record<Invoice['status'], string> = {
   draft: '草稿',
@@ -477,7 +476,7 @@ export default function ClassicInvoicesPage() {
     } catch { return null }
   })()
   const selectedDrafts = selectedInvoices.filter(inv => inv.status === 'draft')
-  const canBatchPay = selectedInvoices.length >= 2 && selectedInvoices.every(inv => inv.status === 'posted' && inv.amountDue > 0 && inv.customerId === selectedInvoices[0].customerId)
+  const canBatchPay = selectedInvoices.length >= 1 && selectedInvoices.every(inv => inv.status === 'posted' && inv.amountDue > 0 && inv.customerId === selectedInvoices[0].customerId)
 
   async function batchPost() {
     const ids = selectedDrafts.map(inv => inv.id)
@@ -501,8 +500,8 @@ export default function ClassicInvoicesPage() {
       : `收款日期不属于当前财年（${new Date().getFullYear()}），可能录入有误。仍要使用 ${batchPayDate} 吗？`)) return
     setBatchBusy(true)
     try {
-      await apiPost('/api/accounting/receipt-handoffs', { invoiceIds: orderedSelectedInvoices.map(inv => inv.id), amount: Number(batchPayAmount), idempotencyKey: batchPayIdempotencyKey, paymentJournalCode: batchPayJournal, paidAt: `${batchPayDate}T00:00:00.000Z`, note: batchPayNote || undefined })
-      toast.success(isEn ? `Receipt of €${Number(batchPayAmount).toFixed(2)} handed to accounting A for paper verification` : `已登记实收 €${Number(batchPayAmount).toFixed(2)}，已交会计 A 核对纸单后销账`)
+      await apiPost('/api/payments/batch', { invoiceIds: orderedSelectedInvoices.map(inv => inv.id), amount: Number(batchPayAmount), idempotencyKey: batchPayIdempotencyKey, paymentJournalCode: batchPayJournal, paidAt: `${batchPayDate}T00:00:00.000Z`, note: batchPayNote || undefined })
+      toast.success(isEn ? `€${Number(batchPayAmount).toFixed(2)} received and allocated` : `已登记并销账 €${Number(batchPayAmount).toFixed(2)}`)
       setBatchPayOpen(false); setBatchPayNote(''); setBatchPayAmount(''); setBatchPayIdempotencyKey(''); setSelectedInvoiceIds(new Set())
       await load()
     } catch (error) { toast.error(error instanceof Error ? error.message : (isEn ? 'Combined payment failed' : '合并收款失败')) }
@@ -515,13 +514,12 @@ export default function ClassicInvoicesPage() {
 
   return (
     <div>
-      <MyReceiptHandoffs />
       <OdooControlPanel
         breadcrumb={isEn ? ['Finance', 'Invoices'] : ['财务', '发票']}
         permanentActions={[
           { label: isEn ? 'New' : '新建', onClick: () => { setGenOpen(true); setSelectedCustomerId(''); setSelectedOrderIds([]) }, primary: true },
           ...(selectedDrafts.length ? [{ label: batchBusy ? (isEn ? 'Posting…' : '过账中…') : (isEn ? `Post selected (${selectedDrafts.length})` : `批量过账（${selectedDrafts.length}）`), onClick: batchPost, disabled: batchBusy }] : []),
-          ...(canBatchPay ? [{ label: isEn ? `Settle selected (${selectedInvoices.length})` : `合并收款（${selectedInvoices.length}）`, onClick: () => { setBatchPayAmount(''); setBatchPayIdempotencyKey(crypto.randomUUID()); setBatchPayOpen(true) }, disabled: batchBusy }] : []),
+          ...(canBatchPay ? [{ label: isEn ? `Record receipt (${selectedInvoices.length})` : `收款并销账（${selectedInvoices.length}）`, onClick: () => { setBatchPayAmount(''); setBatchPayIdempotencyKey(crypto.randomUUID()); setBatchPayOpen(true) }, disabled: batchBusy }] : []),
           ...(selectedInvoiceIds.size ? [{ label: sageExporting ? (isEn ? 'Exporting Sage…' : 'Sage 导出中…') : (isEn ? `Export selected for Sage (${selectedInvoiceIds.size})` : `导出所选到 Sage（${selectedInvoiceIds.size}）`), onClick: exportForSage, disabled: sageExporting }] : []),
           exportAction,
         ]}
@@ -749,7 +747,7 @@ export default function ClassicInvoicesPage() {
               {batchPayJournals.map(j => <option key={j.code} value={j.code}>{j.name}</option>)}
             </select>
             <input value={batchPayNote} onChange={e => setBatchPayNote(e.target.value)} placeholder={isEn ? 'Receipt reference / note (optional)' : '收款参考号 / 备注（可选）'} className="w-full border rounded px-3 py-2 text-sm" />
-            <p className="text-xs text-gray-500">{isEn ? 'Records the received amount and hands the selected invoice/order slips to accounting A. A verifies the papers before the receipt is allocated; any excess becomes customer prepayment.' : '登记本次实收，并把所选发票和销售单据交给会计 A；A 核对纸单后才分配收款，超出欠款的部分转为客户预收款。'}</p>
+            <p className="text-xs text-gray-500">{isEn ? 'Accounting C records the receipt and allocates it to the selected posted invoices immediately. Any excess becomes customer prepayment.' : '会计 C 登记实收后，系统立即分配到所选已过账发票并更新余额；超出欠款的部分转为客户预收款。'}</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setBatchPayOpen(false)} disabled={batchBusy}>{isEn ? 'Cancel' : '取消'}</Button>

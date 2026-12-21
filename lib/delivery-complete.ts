@@ -12,9 +12,8 @@
  *   1. 只处理还在途的单（CONFIRMED / WAVE_ASSIGNED / IN_DELIVERY）：实送量 = 下单量（方案 C，全送，
  *      之后由会计在核销页核对/修正，不在这里写死），状态 → COMPLETED。
  *   2. 这些单逐张 syncOrderStock(shipping)：「目标 − 已拿」幂等，出发时扣过的不会重复扣，漏扣的补上。
- *   3. ⛔ 20261026：开票与提成冻结不再挂在这一步——标记完成只代表「货送到了」，不代表「核对过了」。
- *      草稿发票与提成冻结统一挪到会计「核销确认」（app/api/orders/bulk/route.ts mark_returned=RETURNED）
- *      之后触发，这样发票/提成用的是核销时（可能已修正）的 deliveredQty，不会抢在核对之前把账定死。
+ *   3. 标记完成只代表「货送到了」，不代表「核对过了」。订单完成不创建发票；提成按业务核销
+ *      确认时（可能已修正）的 deliveredQty 计算。
  */
 import { prisma } from '@/lib/db'
 import { Prisma } from '@/lib/generated/prisma/client'
@@ -67,9 +66,8 @@ export async function completeDeliveredOrders(
 }
 
 /**
- * 订单页直接把状态改成「已完成」（不经调度台 / 司机端，20261021）：原来不回填实送量，
- * 草稿发票按实送量开（lib/invoice-from-order.ts），实送量全是 0 → 发票永远开不出来、提成也是 0，
- * 这些单就一直挂在「待开票」里。按方案 C（默认全送）补上——只在整单一行实送量都没记过时才补，
+ * 订单页直接把状态改成「已完成」（不经调度台 / 司机端，20261021）：如果没有回填实送量，
+ * 后续按送达数量计算的提成会是 0。按方案 C（默认全送）补上——只在整单一行实送量都没记过时才补，
  * 已经按差异/退货流程记过实送量的单不覆盖。返回是否补了。
  */
 export async function fillDeliveredQtyIfUnrecorded(orderId: string): Promise<boolean> {

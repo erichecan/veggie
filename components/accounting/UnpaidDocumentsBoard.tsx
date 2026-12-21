@@ -16,16 +16,15 @@ type InvoiceRow = {
   id: string; name: string; customerId: string; customerName: string; orderCodes: string[]
   totalIncTax: number; amountDue: number; amountPaid?: number; amountCredited?: number
   invoiceDate: string; paymentTerms: string; dueDate: string | null
-  stage: 'DRAFT_INVOICE' | 'OUTSTANDING' | 'WAITING_ACCOUNTING_A'
+  stage: 'DRAFT_INVOICE' | 'OUTSTANDING'
   paymentTerm?: string | null
-  pendingHandoff?: { id: string; amount: number; paidAt: string; method: string; createdBy: string | null } | null
   deliveryDates?: Array<string | null>
   heldOrderCodes?: string[]
   holdReasons?: string[]
 }
 type BoardData = {
   generatedAt: string
-  summary: { unbilled: number; held: number; drafts: number; outstanding: number; waitingAccountingA: number }
+  summary: { unbilled: number; held: number; drafts: number; outstanding: number }
   unbilledOrders: UnpaidOrder[]
   draftInvoices: InvoiceRow[]
   outstandingInvoices: InvoiceRow[]
@@ -40,7 +39,6 @@ const overdueDays = (value: string | null | undefined) => {
   return Math.max(0, Math.floor((Date.now() - due) / 86_400_000))
 }
 const PAYMENT_TERMS: Record<string, string> = { monthly: '月付', weekly: '周付', cod: '货到付款', cash: '现金', immediate: '即时付款' }
-const METHOD: Record<string, string> = { cash: '现金', cheque: '支票', pos_card: '刷卡', transfer: '转账', direct_debit: 'SEPA 扣款', other: '其他' }
 
 export default function UnpaidDocumentsBoard() {
   const locale = useLocale()
@@ -74,7 +72,7 @@ export default function UnpaidDocumentsBoard() {
   const heldOrders = (data?.unbilledOrders ?? []).filter(row => row.held && matches([row.customerName, row.code, row.driverName, row.paymentTerm]) && dateMatches([row.deliveryDate]) && termMatches(row.paymentTerm))
   const unbilledOrders = (data?.unbilledOrders ?? []).filter(row => !row.held && matches([row.customerName, row.code, row.driverName, row.paymentTerm]) && dateMatches([row.deliveryDate]) && termMatches(row.paymentTerm))
   const draftInvoices = (data?.draftInvoices ?? []).filter(row => matches([row.customerName, row.name, ...row.orderCodes]) && dateMatches(row.deliveryDates?.length ? row.deliveryDates : [row.invoiceDate]) && termMatches(row.paymentTerm ?? row.paymentTerms))
-  const outstandingInvoices = (data?.outstandingInvoices ?? []).filter(row => (stage !== 'A' || Boolean(row.pendingHandoff)) && matches([row.customerName, row.name, ...row.orderCodes, row.paymentTerms]) && dateMatches(row.deliveryDates?.length ? row.deliveryDates : [row.invoiceDate]) && termMatches(row.paymentTerms))
+  const outstandingInvoices = (data?.outstandingInvoices ?? []).filter(row => matches([row.customerName, row.name, ...row.orderCodes, row.paymentTerms]) && dateMatches(row.deliveryDates?.length ? row.deliveryDates : [row.invoiceDate]) && termMatches(row.paymentTerms))
 
   return <section id="global-unpaid-documents" className="overflow-hidden rounded-xl border border-violet-200 bg-white shadow-sm" data-testid="unpaid-documents-board">
     <div className="border-b border-violet-200 bg-violet-50 px-5 py-4">
@@ -87,7 +85,6 @@ export default function UnpaidDocumentsBoard() {
         <span className="rounded-full bg-white px-3 py-1 text-amber-800">问题待处理 {data?.summary.held ?? '—'}</span>
         <span className="rounded-full bg-white px-3 py-1 text-violet-900">草稿待过账 {data?.summary.drafts ?? '—'}</span>
         <span className="rounded-full bg-white px-3 py-1 text-violet-900">发票未结 {data?.summary.outstanding ?? '—'}</span>
-        <span className="rounded-full bg-white px-3 py-1 text-orange-800">待会计 A 核单 {data?.summary.waitingAccountingA ?? '—'}</span>
       </div>
     </div>
 
@@ -96,7 +93,7 @@ export default function UnpaidDocumentsBoard() {
       <label className="flex items-center gap-1 text-xs text-gray-600">送货日 <input aria-label="送货日期从" type="date" className="rounded border px-2 py-2 text-sm" value={fromDate} onChange={event => setFromDate(event.target.value)} /><span>至</span><input aria-label="送货日期到" type="date" className="rounded border px-2 py-2 text-sm" value={toDate} onChange={event => setToDate(event.target.value)} /></label>
       <select aria-label="筛选客户账期" className="rounded border px-3 py-2 text-sm" value={paymentTerm} onChange={event => setPaymentTerm(event.target.value)}><option value="">全部账期</option><option value="monthly">月付</option><option value="weekly">周付</option><option value="cod">货到付款</option></select>
       <select aria-label="筛选未付款单据阶段" className="rounded border px-3 py-2 text-sm" value={stage} onChange={event => setStage(event.target.value)}>
-        <option value="ALL">全部阶段</option><option value="UNBILLED">待开票</option><option value="HELD">问题待处理</option><option value="DRAFT">草稿待过账</option><option value="OPEN">发票未结</option><option value="A">待会计 A 核单</option>
+        <option value="ALL">全部阶段</option><option value="UNBILLED">待开票</option><option value="HELD">问题待处理</option><option value="DRAFT">草稿待过账</option><option value="OPEN">发票未结</option>
       </select>
       <a className="rounded border px-3 py-2 text-sm text-blue-700 underline" href={`${prefix}/classic/finance/invoices`}>打开发票管理</a>
     </div>
@@ -117,9 +114,9 @@ export default function UnpaidDocumentsBoard() {
         {draftInvoices.length ? <div className="overflow-x-auto rounded border"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-600"><tr><th className="p-2">客户 / 发票</th><th className="p-2">销售单</th><th className="p-2">账期 / 发票日</th><th className="p-2 text-right">金额</th><th className="p-2">状态 / 操作</th></tr></thead><tbody>{draftInvoices.map(row => <tr className="border-t" key={row.id}><td className="p-2">{row.customerName}<div className="text-xs text-gray-500">{row.name}</div></td><td className="p-2">{row.orderCodes.join('、') || '—'}{row.heldOrderCodes?.length ? <div className="text-xs text-amber-700">受阻订单：{row.heldOrderCodes.join('、')} · {row.holdReasons?.join('、')}</div> : null}</td><td className="p-2">{row.paymentTerm ?? row.paymentTerms}<div className="text-xs text-gray-500">{dateText(row.invoiceDate)}</div></td><td className="p-2 text-right">{money(row.totalIncTax)}</td><td className="p-2">{row.heldOrderCodes?.length ? <span className="text-amber-700">先处理关联问题单</span> : <span className="text-violet-700">待会计 B 过账</span>}<div><a className="text-blue-700 underline" href={`${prefix}/classic/finance/invoices/${row.id}`}>{row.heldOrderCodes?.length ? '查看受阻发票' : '核对并过账'}</a></div></td></tr>)}</tbody></table></div> : <p className="rounded border bg-gray-50 p-4 text-center text-sm text-gray-500">没有待过账的相关草稿发票</p>}
       </section>}
 
-      {(stage === 'ALL' || stage === 'OPEN' || stage === 'A') && <section>
+      {(stage === 'ALL' || stage === 'OPEN') && <section>
         <h3 className="mb-2 font-semibold text-gray-800">已过账但仍有余额的发票 <span className="text-xs font-normal text-gray-500">{outstandingInvoices.length} 张 · 按当前未结余额</span></h3>
-        {outstandingInvoices.length ? <div className="overflow-x-auto rounded border"><table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-600"><tr><th className="p-2">客户 / 发票</th><th className="p-2">销售单</th><th className="p-2">账期 / 到期日</th><th className="p-2 text-right">发票总额</th><th className="p-2 text-right">已收</th><th className="p-2 text-right">贷记抵扣</th><th className="p-2 text-right">未结</th><th className="p-2">状态 / 操作</th></tr></thead><tbody>{outstandingInvoices.map(row => { const overdue = overdueDays(row.dueDate); return <tr className="border-t" key={row.id}><td className="p-2">{row.customerName}<div className="text-xs text-gray-500">{row.name} · {dateText(row.invoiceDate)}</div></td><td className="p-2">{row.orderCodes.join('、') || '—'}{row.deliveryDates?.some(Boolean) && <div className="text-xs text-gray-500">送货 {dateText(row.deliveryDates.find(Boolean))}</div>}</td><td className="p-2">{PAYMENT_TERMS[row.paymentTerms] ?? row.paymentTerms}<div className="text-xs text-gray-500">{row.dueDate ? `到期 ${row.dueDate}${overdue ? ` · 逾期 ${overdue} 天` : ''}` : '未设到期日'}</div></td><td className="p-2 text-right">{money(row.totalIncTax)}</td><td className="p-2 text-right">{money(row.amountPaid)}</td><td className="p-2 text-right">{money(row.amountCredited)}</td><td className="p-2 text-right font-semibold">{money(row.amountDue)}</td><td className="p-2">{row.pendingHandoff ? <><span className="text-orange-700">待 A 核纸单</span><div className="text-xs text-gray-500">已收 {money(row.pendingHandoff.amount)} · {METHOD[row.pendingHandoff.method] ?? row.pendingHandoff.method}</div></> : <span className="text-violet-700">待收款</span>}<div><a className="text-blue-700 underline" href={`${prefix}/classic/finance/invoices/${row.id}`}>查看 / 收款</a></div></td></tr>})}</tbody></table></div> : <p className="rounded border bg-gray-50 p-4 text-center text-sm text-gray-500">没有未结发票</p>}
+        {outstandingInvoices.length ? <div className="overflow-x-auto rounded border"><table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-gray-50 text-xs text-gray-600"><tr><th className="p-2">客户 / 发票</th><th className="p-2">销售单</th><th className="p-2">账期 / 到期日</th><th className="p-2 text-right">发票总额</th><th className="p-2 text-right">已收</th><th className="p-2 text-right">贷记抵扣</th><th className="p-2 text-right">未结</th><th className="p-2">状态 / 操作</th></tr></thead><tbody>{outstandingInvoices.map(row => { const overdue = overdueDays(row.dueDate); return <tr className="border-t" key={row.id}><td className="p-2">{row.customerName}<div className="text-xs text-gray-500">{row.name} · {dateText(row.invoiceDate)}</div></td><td className="p-2">{row.orderCodes.join('、') || '—'}{row.deliveryDates?.some(Boolean) && <div className="text-xs text-gray-500">送货 {dateText(row.deliveryDates.find(Boolean))}</div>}</td><td className="p-2">{PAYMENT_TERMS[row.paymentTerms] ?? row.paymentTerms}<div className="text-xs text-gray-500">{row.dueDate ? `到期 ${row.dueDate}${overdue ? ` · 逾期 ${overdue} 天` : ''}` : '未设到期日'}</div></td><td className="p-2 text-right">{money(row.totalIncTax)}</td><td className="p-2 text-right">{money(row.amountPaid)}</td><td className="p-2 text-right">{money(row.amountCredited)}</td><td className="p-2 text-right font-semibold">{money(row.amountDue)}</td><td className="p-2"><span className="text-violet-700">待收款</span><div><a className="text-blue-700 underline" href={`${prefix}/classic/finance/invoices/${row.id}`}>查看 / 收款</a></div></td></tr>})}</tbody></table></div> : <p className="rounded border bg-gray-50 p-4 text-center text-sm text-gray-500">没有未结发票</p>}
       </section>}
       <p className="text-right text-[11px] text-gray-400">数据刷新于 {data?.generatedAt ? new Date(data.generatedAt).toLocaleString() : '—'} · 搜索当前全部汇总结果</p>
     </div>}

@@ -5,10 +5,9 @@ import { nextSequenceName } from '@/lib/sequence-number'
 import { computeDueDate } from '@/lib/payment-terms'
 
 /**
- * 订单完成自动生成 DRAFT 发票(P1-6/finance)
+ * 按明确的会计操作生成订单 DRAFT 发票
  * ================================================================================
- * 让"每张送达订单都有发票"由系统保证,从而 finance 应收口径可干净地用 Σ未付发票 amountDue
- * 而不漏单。草稿发票开不开给餐馆不影响内部应收;finance/会计再 Post/发送。
+ * 供会计显式补开/批量开票操作使用；订单完成、回单核销和退货审核不再自动调用。
  * 幂等:订单已被任何发票引用则跳过。按 deliveredQty 开票(已交货量);无已交货行则不建。
  */
 
